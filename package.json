@@ -1,0 +1,24 @@
+{
+  "name": "project-merra",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Project Merra — Zero-Hardcode All-in-One Discord Bot Engine & Visual Companion Studio",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm --workspace @merra/bot run dev",
+    "dev:web": "npm --workspace @merra/web run dev",
+    "build:shared": "npm --workspace @merra/shared run build",
+    "build:web": "npm --workspace @merra/web run build",
+    "build:bot": "npm --workspace @merra/bot run build",
+    "build": "npm run build:shared && npm run build:web && npm run build:bot",
+    "start": "npm --workspace @merra/bot run start",
+    "test": "npm --workspace @merra/bot run test",
+    "typecheck": "npm --workspace @merra/shared run typecheck && npm --workspace @merra/bot run typecheck && npm --workspace @merra/web run typecheck"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}
