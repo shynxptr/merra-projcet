@@ -8,10 +8,12 @@ import {
   type UploadedAsset,
 } from "@merra/shared";
 import { PHASE2_MIGRATION_SQL, Phase2Store } from "./phase2-db.js";
+import { PHASE3_MIGRATION_SQL, Phase3Store } from "./phase3-db.js";
 
 export class MerraDatabase {
   private readonly db: DatabaseSync;
   public readonly p2: Phase2Store;
+  public readonly p3: Phase3Store;
   private readonly cache = new Map<string, GuildConfig>();
 
   constructor(dataDir: string) {
@@ -22,6 +24,7 @@ export class MerraDatabase {
     this.db.exec("PRAGMA foreign_keys = ON;");
     this.migrate();
     this.p2 = new Phase2Store(this.db);
+    this.p3 = new Phase3Store(this.db);
   }
 
   private migrate(): void {
@@ -93,6 +96,11 @@ export class MerraDatabase {
         version: 3,
         name: "phase2_member_suite",
         sql: PHASE2_MIGRATION_SQL,
+      },
+      {
+        version: 4,
+        name: "phase3_voice_level_music",
+        sql: PHASE3_MIGRATION_SQL,
       },
     ];
 

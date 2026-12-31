@@ -263,11 +263,11 @@ export const MODULE_CATALOG: ReadonlyArray<ModuleCatalogItem> = [
   },
   {
     id: "leveling",
-    name: "3-Track Leveling & Streaks",
-    description: "Separate Chat, Voice, and Overall levels + GIF level-up & Voice Pair Streaks.",
+    name: "3-Track Leveling, Streaks & Role Shop",
+    description: "Separate Chat, Voice, and Overall levels + Animated GIF level-up, Voice Pair Streaks & Level Points Custom Role Shop.",
     suite: "community",
     phase: 3,
-    defaultEnabled: false,
+    defaultEnabled: true,
     hasCardComposer: true,
     hasMessageTemplate: true,
     emojiSlots: [
@@ -278,10 +278,10 @@ export const MODULE_CATALOG: ReadonlyArray<ModuleCatalogItem> = [
   {
     id: "tempvoice",
     name: "TempVoice 15-Button",
-    description: "Dynamic temporary voice rooms with 15 controls & AFK/Music bot keep-alive.",
+    description: "Dynamic temporary voice rooms with 15 controls, Waiting Room & AFK/Music bot keep-alive.",
     suite: "voice_music",
     phase: 3,
-    defaultEnabled: false,
+    defaultEnabled: true,
     hasCardComposer: true,
     hasMessageTemplate: true,
     emojiSlots: [
@@ -296,11 +296,11 @@ export const MODULE_CATALOG: ReadonlyArray<ModuleCatalogItem> = [
   },
   {
     id: "music",
-    name: "Music & 24/7 Radio",
-    description: "DisTube v5 music & radio engine with Components V2 player & Web Queue.",
+    name: "Music & 24/7 Radio (100% Free)",
+    description: "DisTube v5 music & 24/7 radio engine with Components V2 player, Personal & Server Custom Prefix, and Web Queue.",
     suite: "voice_music",
     phase: 3,
-    defaultEnabled: false,
+    defaultEnabled: true,
     hasCardComposer: true,
     hasMessageTemplate: true,
     emojiSlots: [

@@ -11,6 +11,9 @@ import { giveawaysModule } from "./giveaways/index.js";
 import { showcaseModule } from "./showcase/index.js";
 import { communityModule } from "./community/index.js";
 import { announcementsModule } from "./announcements/index.js";
+import { tempvoiceModule } from "./tempvoice/index.js";
+import { levelingModule } from "./leveling/index.js";
+import { musicModule } from "./music/index.js";
 
 export const modules: MerraModule[] = [
   coreModule,
@@ -25,5 +28,8 @@ export const modules: MerraModule[] = [
   showcaseModule,
   communityModule,
   announcementsModule,
+  tempvoiceModule,
+  levelingModule,
+  musicModule,
 ];
 

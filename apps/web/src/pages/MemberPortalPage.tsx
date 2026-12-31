@@ -13,9 +13,11 @@ import {
   Gem,
   Stamp,
   Clock,
+  Trophy,
+  Radio,
 } from "lucide-react";
 
-type PortalTab = "profile" | "roles" | "tickets" | "creative" | "community" | "submissions" | "prefs";
+type PortalTab = "profile" | "leveling" | "music" | "roles" | "tickets" | "creative" | "community" | "submissions" | "prefs";
 
 export function MemberPortalPage({ guildId }: { guildId: string }) {
   const [tab, setTab] = useState<PortalTab>("profile");
@@ -27,6 +29,23 @@ export function MemberPortalPage({ guildId }: { guildId: string }) {
   const [signature, setSignature] = useState("");
   const [birthdayMd, setBirthdayMd] = useState("");
   const [cardKey, setCardKey] = useState(0);
+
+  // Phase 3: Leveling + Role Shop Custom Role Web Panel (same UX as Booster Studio!)
+  const [levelData, setLevelData] = useState<any>(null);
+  const [rsName, setRsName] = useState("✦ Starlight");
+  const [rsColor1, setRsColor1] = useState("#7C83FD");
+  const [rsColor2, setRsColor2] = useState("#E879F9");
+  const [rsPkg, setRsPkg] = useState("28d");
+
+  // Phase 3: Free Music, Personal Prefix, Custom Trigger & Unified Card Style
+  const [musicState, setMusicState] = useState<any>(null);
+  const [musicQuery, setMusicQuery] = useState("");
+  const [personalPrefix, setPersonalPrefix] = useState("");
+  const [profileTrigger, setProfileTrigger] = useState("");
+  const [radioName, setRadioName] = useState("");
+  const [accentColor, setAccentColor] = useState("#7C83FD");
+  const [bannerUrl, setBannerUrl] = useState("");
+  const [defVol, setDefVol] = useState(80);
 
   // Roles & Tickets & Status Control
   const [roleHub, setRoleHub] = useState<any>(null);
@@ -60,19 +79,40 @@ export function MemberPortalPage({ guildId }: { guildId: string }) {
   };
 
   const loadPortal = async () => {
-    const [p, r, t, s, b, sub] = await Promise.all([
+    const [p, r, t, s, b, sub, lv, mu] = await Promise.all([
       fetch(`/api/member/${guildId}/profile`, { credentials: "include" }).then((x) => x.json()).catch(() => null),
       fetch(`/api/member/${guildId}/rolehub`, { credentials: "include" }).then((x) => x.json()).catch(() => null),
       fetch(`/api/member/${guildId}/tickets`, { credentials: "include" }).then((x) => x.json()).catch(() => null),
       fetch(`/api/member/${guildId}/status-control`, { credentials: "include" }).then((x) => x.json()).catch(() => null),
       fetch(`/api/member/${guildId}/booster`, { credentials: "include" }).then((x) => x.json()).catch(() => null),
       fetch(`/api/member/${guildId}/my-submissions`, { credentials: "include" }).then((x) => x.json()).catch(() => null),
+      fetch(`/api/member/${guildId}/leveling`, { credentials: "include" }).then((x) => x.json()).catch(() => null),
+      fetch(`/api/member/${guildId}/music/state`, { credentials: "include" }).then((x) => x.json()).catch(() => null),
     ]);
     if (p?.profile) {
       setProfileData(p);
       setBio(p.profile.bio || "");
       setSignature(p.profile.customSignature || "");
       setBirthdayMd(p.profile.birthdayMd || "");
+    }
+    if (lv) {
+      setLevelData(lv);
+      if (lv.customRole) {
+        setRsName(lv.customRole.roleName || "✦ Starlight");
+        setRsColor1(lv.customRole.colorPrimary || "#7C83FD");
+        setRsColor2(lv.customRole.colorSecondary || "#E879F9");
+      }
+    }
+    if (mu) {
+      setMusicState(mu);
+      if (mu.prefs) {
+        setPersonalPrefix(mu.prefs.personalPrefix || "");
+        setProfileTrigger(mu.prefs.profileTrigger || "");
+        setRadioName(mu.prefs.radioName || "");
+        setAccentColor(mu.prefs.accentColor || "#7C83FD");
+        setBannerUrl(mu.prefs.bannerUrl || "");
+        setDefVol(mu.prefs.defaultVolume ?? 80);
+      }
     }
     if (r) {
       setRoleHub(r);
@@ -178,6 +218,8 @@ export function MemberPortalPage({ guildId }: { guildId: string }) {
 
   const nav: Array<[PortalTab, string, typeof User]> = [
     ["profile", "Profil & ID", User],
+    ["leveling", "Level & Role Shop", Trophy],
+    ["music", "Music & Prefix", Radio],
     ["roles", "Role Hub", Tags],
     ["tickets", "Butuh Bantuan?", Ticket],
     ["creative", "Twibbon & Ucapan", Sparkles],
@@ -295,6 +337,218 @@ export function MemberPortalPage({ guildId }: { guildId: string }) {
                   <Stamp className="h-3.5 w-3.5" /> Unduh Paspor Event
                 </a>
               </div>
+            </div>
+          </div>
+        )}
+
+        {tab === "leveling" && (
+          <div className="space-y-6">
+            <div className="grid gap-6 lg:grid-cols-2">
+              <div className="rounded-2xl border border-white/10 bg-zinc-900/60 p-5 space-y-3">
+                <h2 className="text-base font-bold">📊 3-Track Rank Card & Streaks</h2>
+                <img
+                  src={`/api/member/${guildId}/leveling/rank.png?v=${cardKey}`}
+                  alt="Rank Card"
+                  className="w-full rounded-xl border border-white/10"
+                />
+                <div className="flex flex-wrap gap-2 text-xs text-zinc-300">
+                  <span className="rounded-lg bg-white/5 px-2.5 py-1">🪙 Saldo: <strong>{levelData?.stats?.levelPoints ?? 0} Level Points</strong></span>
+                  <span className="rounded-lg bg-white/5 px-2.5 py-1">🔥 Daily Streak: <strong>{levelData?.stats?.dailyStreak ?? 0} hari</strong></span>
+                  <span className="rounded-lg bg-white/5 px-2.5 py-1">🎙️ Voice: <strong>{levelData?.stats?.voiceMinutes ?? 0} menit</strong></span>
+                </div>
+              </div>
+
+              {/* Level Points Custom Role Shop Web Panel (exact parity with Booster Studio!) */}
+              <div className="rounded-2xl border border-white/10 bg-zinc-900/60 p-5 space-y-3">
+                <h2 className="text-base font-bold">🛍️ Panel Custom Role (Level Points)</h2>
+                <p className="text-xs text-zinc-400">
+                  Sama seperti Booster Studio — beli/perpanjang Custom Role 2-warna menggunakan Level Points yang kamu kumpulkan dari Chat & Voice!
+                </p>
+                <div className="grid gap-2.5">
+                  <input value={rsName} onChange={(e) => setRsName(e.target.value)} placeholder="Nama Custom Role..." className="rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs text-white" />
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="text-xs text-zinc-400">
+                      Warna Utama
+                      <input type="color" value={rsColor1} onChange={(e) => setRsColor1(e.target.value)} className="mt-1 h-9 w-full rounded-lg bg-zinc-950" />
+                    </label>
+                    <label className="text-xs text-zinc-400">
+                      Warna Kedua (Gradasi)
+                      <input type="color" value={rsColor2} onChange={(e) => setRsColor2(e.target.value)} className="mt-1 h-9 w-full rounded-lg bg-zinc-950" />
+                    </label>
+                  </div>
+                  <select value={rsPkg} onChange={(e) => setRsPkg(e.target.value)} className="rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs text-white">
+                    {(levelData?.packages ?? []).map((p: any) => (
+                      <option key={p.id} value={p.id}>
+                        {p.label} — {p.costPoints} Poin ({p.days} hari)
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <button
+                    onClick={async () => {
+                      const res = await fetch(`/api/member/${guildId}/roleshop/buy`, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        credentials: "include",
+                        body: JSON.stringify({ packageId: rsPkg, roleName: rsName, colorPrimary: rsColor1, colorSecondary: rsColor2 }),
+                      }).then((r) => r.json());
+                      if (res.ok) {
+                        notify(`🎉 Custom Role aktif! Sisa saldo: ${res.balance} poin.`);
+                        void loadPortal();
+                      } else notify(res.error || "Gagal membeli Custom Role");
+                    }}
+                    className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500"
+                  >
+                    Beli / Perpanjang
+                  </button>
+                  {levelData?.customRole?.active && (
+                    <button
+                      onClick={async () => {
+                        const res = await fetch(`/api/member/${guildId}/roleshop/edit`, {
+                          method: "PUT",
+                          headers: { "Content-Type": "application/json" },
+                          credentials: "include",
+                          body: JSON.stringify({ roleName: rsName, colorPrimary: rsColor1, colorSecondary: rsColor2 }),
+                        }).then((r) => r.json());
+                        notify(res.ok ? "✅ Custom Role berhasil diperbarui!" : res.error || "Gagal edit");
+                      }}
+                      className="rounded-xl border border-white/15 px-3.5 py-2 text-xs text-zinc-200 hover:bg-white/10"
+                    >
+                      Simpan Perubahan Warna/Nama
+                    </button>
+                  )}
+                </div>
+                {levelData?.customRole?.active && (
+                  <div className="text-[11px] text-emerald-300">
+                    ✨ Aktif sampai: {String(levelData.customRole.expiresAt).slice(0, 10)}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {tab === "music" && (
+          <div className="grid gap-6 lg:grid-cols-2">
+            {/* Web Queue Remote Player (100% Free) */}
+            <div className="rounded-2xl border border-white/10 bg-zinc-900/60 p-5 space-y-3">
+              <h2 className="text-base font-bold">📻 Web Queue & 24/7 Radio (100% Gratis)</h2>
+              <img
+                src={`/api/member/${guildId}/music/nowplaying.png?v=${cardKey}`}
+                alt="Now Playing"
+                className="w-full rounded-xl border border-white/10"
+              />
+              <div className="flex gap-2">
+                <input
+                  value={musicQuery}
+                  onChange={(e) => setMusicQuery(e.target.value)}
+                  placeholder="Judul lagu atau link Spotify/YouTube..."
+                  className="flex-1 rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs text-white"
+                />
+                <button
+                  onClick={async () => {
+                    const res = await fetch(`/api/member/${guildId}/music/control`, {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      credentials: "include",
+                      body: JSON.stringify({ action: "enqueue", query: musicQuery }),
+                    }).then((r) => r.json());
+                    if (res.ok) {
+                      setMusicQuery("");
+                      setCardKey((k) => k + 1);
+                      notify("🎵 Lagu masuk antrean!");
+                      void loadPortal();
+                    } else notify(res.error || "Gagal");
+                  }}
+                  className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white"
+                >
+                  Putar
+                </button>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {(
+                  [
+                    ["toggle", "⏯️ Play/Pause"],
+                    ["skip", "⏭️ Skip"],
+                    ["loop", `🔁 Loop (${musicState?.session?.loopMode || "off"})`],
+                    ["247", `♾️ 24/7 (${musicState?.session?.is247 ? "ON" : "OFF"})`],
+                    ["stop", "⏹️ Stop"],
+                  ] as const
+                ).map(([act, lbl]) => (
+                  <button
+                    key={act}
+                    onClick={async () => {
+                      await fetch(`/api/member/${guildId}/music/control`, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        credentials: "include",
+                        body: JSON.stringify({ action: act }),
+                      });
+                      setCardKey((k) => k + 1);
+                      void loadPortal();
+                    }}
+                    className="rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-xs hover:bg-white/10"
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Free Personal Prefix, Custom Chat Trigger & Unified Profile Card Style */}
+            <div className="rounded-2xl border border-white/10 bg-zinc-900/60 p-5 space-y-3">
+              <h2 className="text-base font-bold">🎨 Prefix Pribadi, Trigger & Gaya Kartu (100% Gratis)</h2>
+              <p className="text-xs text-zinc-400">
+                Pengaturan di sini otomatis menyatu dengan **Kartu Profil Utama** dan **Panel Player Musik** milikmu!
+              </p>
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="text-xs text-zinc-400">Prefix Pribadi (Server: {musicState?.serverDefaultPrefix || "m!"})</label>
+                  <input value={personalPrefix} onChange={(e) => setPersonalPrefix(e.target.value)} placeholder="misal: z! atau ." maxLength={8} className="mt-1 w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs text-white" />
+                </div>
+                <div>
+                  <label className="text-xs text-zinc-400">Custom Chat Trigger Kartu</label>
+                  <input value={profileTrigger} onChange={(e) => setProfileTrigger(e.target.value)} placeholder="misal: namaku" maxLength={24} className="mt-1 w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs text-white" />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="text-xs text-zinc-400">Nama Radio Pribadi</label>
+                  <input value={radioName} onChange={(e) => setRadioName(e.target.value)} placeholder="misal: Naya FM" maxLength={32} className="mt-1 w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs text-white" />
+                </div>
+                <div>
+                  <label className="text-xs text-zinc-400">Volume Awal (1–150%)</label>
+                  <input type="number" min={1} max={150} value={defVol} onChange={(e) => setDefVol(Number(e.target.value) || 80)} className="mt-1 w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs text-white" />
+                </div>
+              </div>
+              <div className="grid grid-cols-3 gap-2.5">
+                <div>
+                  <label className="text-xs text-zinc-400">Warna Aksen</label>
+                  <input type="color" value={accentColor} onChange={(e) => setAccentColor(e.target.value)} className="mt-1 h-9 w-full rounded-lg bg-zinc-950" />
+                </div>
+                <div className="col-span-2">
+                  <label className="text-xs text-zinc-400">URL Banner Kartu Profil (opsional)</label>
+                  <input value={bannerUrl} onChange={(e) => setBannerUrl(e.target.value)} placeholder="https://..." className="mt-1 w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs text-white" />
+                </div>
+              </div>
+              <button
+                onClick={async () => {
+                  const res = await fetch(`/api/member/${guildId}/music/prefs`, {
+                    method: "PUT",
+                    headers: { "Content-Type": "application/json" },
+                    credentials: "include",
+                    body: JSON.stringify({ personalPrefix, profileTrigger, radioName, defaultVolume: defVol, accentColor, bannerUrl }),
+                  }).then((r) => r.json());
+                  if (res.ok) {
+                    setCardKey((k) => k + 1);
+                    notify("🎨 Gaya Kartu Profil, Prefix Pribadi & Radio tersimpan!");
+                  }
+                }}
+                className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500"
+              >
+                Simpan Gaya & Prefix Pribadi
+              </button>
             </div>
           </div>
         )}

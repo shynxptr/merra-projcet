@@ -83,13 +83,17 @@ export async function renderProfileCardPng(opts: {
   introAnswers: Record<string, string>;
   badges: string[];
   headerAccent?: string;
+  bannerUrl?: string | null;
+  radioName?: string | null;
+  levelSummary?: { overallLevel: number; chatLevel: number; voiceLevel: number; dailyStreak: number } | null;
+  musicStats?: { songsPlayed: number; listenMinutes: number } | null;
   signature?: string;
   themeBgStart?: string;
   themeBgEnd?: string;
   isIntroMode?: boolean;
 }): Promise<Buffer> {
   const width = 920;
-  const height = 460;
+  const height = 470;
   const canvas = createCanvas(width, height);
   const ctx = canvas.getContext("2d");
 
@@ -103,16 +107,31 @@ export async function renderProfileCardPng(opts: {
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, width, height);
 
-  // Header accent strip
-  const headerGrad = ctx.createLinearGradient(0, 0, width, 120);
-  headerGrad.addColorStop(0, accent);
-  headerGrad.addColorStop(1, opts.config.brand.secondaryColor || "#34D399");
-  ctx.fillStyle = headerGrad;
-  ctx.fillRect(0, 0, width, 118);
+  // Header accent strip or Custom Banner Background (from Murphy Music Card)
+  let bannerDrawn = false;
+  if (opts.bannerUrl && opts.bannerUrl.startsWith("http")) {
+    try {
+      const bImg = await loadImage(opts.bannerUrl);
+      ctx.save();
+      ctx.globalAlpha = 0.72;
+      ctx.drawImage(bImg, 0, 0, width, 148);
+      ctx.restore();
+      bannerDrawn = true;
+    } catch {
+      bannerDrawn = false;
+    }
+  }
+  if (!bannerDrawn) {
+    const headerGrad = ctx.createLinearGradient(0, 0, width, 120);
+    headerGrad.addColorStop(0, accent);
+    headerGrad.addColorStop(1, opts.config.brand.secondaryColor || "#34D399");
+    ctx.fillStyle = headerGrad;
+    ctx.fillRect(0, 0, width, 124);
+  }
 
   // Glass body panel
   drawRoundedRect(ctx, 28, 74, width - 56, height - 102, 22);
-  ctx.fillStyle = "rgba(15, 23, 42, 0.84)";
+  ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
   ctx.fill();
   ctx.strokeStyle = "rgba(255, 255, 255, 0.14)";
   ctx.lineWidth = 1.5;
@@ -123,15 +142,38 @@ export async function renderProfileCardPng(opts: {
   // Title & member number
   ctx.fillStyle = "#F8FAFC";
   ctx.font = "bold 30px sans-serif";
-  ctx.fillText(opts.displayName.slice(0, 28), 196, 130);
+  ctx.fillText(opts.displayName.slice(0, 26), 196, 128);
 
   ctx.fillStyle = "#94A3B8";
-  ctx.font = "16px sans-serif";
+  ctx.font = "15px sans-serif";
+  const radioLabel = opts.radioName ? `  ·  📻 ${opts.radioName.slice(0, 20)}` : "";
   ctx.fillText(
-    `@${opts.username}  ·  Member #${String(opts.memberNumber).padStart(4, "0")}  ·  ${opts.config.brand.serverName}`,
+    `@${opts.username}  ·  Member #${String(opts.memberNumber).padStart(4, "0")}${radioLabel}`,
     196,
-    158
+    154
   );
+
+  // Phase 3 Unified Stats Pills (top-right: Level + Streak + Music Plays)
+  if (opts.levelSummary || opts.musicStats) {
+    const parts: string[] = [];
+    if (opts.levelSummary) {
+      parts.push(`Lv.${opts.levelSummary.overallLevel} (💬${opts.levelSummary.chatLevel} 🎙️${opts.levelSummary.voiceLevel})`);
+      if (opts.levelSummary.dailyStreak > 0) parts.push(`🔥${opts.levelSummary.dailyStreak}d`);
+    }
+    if (opts.musicStats && opts.musicStats.songsPlayed > 0) {
+      parts.push(`🎵${opts.musicStats.songsPlayed}`);
+    }
+    if (parts.length > 0) {
+      const text = parts.join(" · ");
+      ctx.font = "bold 13px sans-serif";
+      const pillW = Math.min(340, ctx.measureText(text).width + 24);
+      drawRoundedRect(ctx, width - 48 - pillW, 96, pillW, 28, 14);
+      ctx.fillStyle = "rgba(52, 211, 153, 0.18)";
+      ctx.fill();
+      ctx.fillStyle = "#A7F3D0";
+      ctx.fillText(text, width - 48 - pillW + 12, 115);
+    }
+  }
 
   // Badges pill row
   const badgeLabels = opts.badges.slice(0, 5);
@@ -140,11 +182,11 @@ export async function renderProfileCardPng(opts: {
     const label = b.slice(0, 18);
     ctx.font = "bold 13px sans-serif";
     const tw = ctx.measureText(label).width + 20;
-    drawRoundedRect(ctx, bx, 172, tw, 26, 13);
+    drawRoundedRect(ctx, bx, 170, tw, 26, 13);
     ctx.fillStyle = "rgba(124, 131, 253, 0.25)";
     ctx.fill();
     ctx.fillStyle = "#E0E7FF";
-    ctx.fillText(label, bx + 10, 190);
+    ctx.fillText(label, bx + 10, 188);
     bx += tw + 8;
   }
 
@@ -180,15 +222,15 @@ export async function renderProfileCardPng(opts: {
     if (entries.length > 0) {
       let sx = 56;
       entries.slice(0, 3).forEach(([k, v]) => {
-        drawRoundedRect(ctx, sx, 332, 260, 52, 12);
+        drawRoundedRect(ctx, sx, 336, 260, 52, 12);
         ctx.fillStyle = "rgba(255,255,255,0.05)";
         ctx.fill();
         ctx.fillStyle = "#94A3B8";
         ctx.font = "bold 11px sans-serif";
-        ctx.fillText(k.toUpperCase().slice(0, 22), sx + 12, 350);
+        ctx.fillText(k.toUpperCase().slice(0, 22), sx + 12, 354);
         ctx.fillStyle = "#F8FAFC";
         ctx.font = "14px sans-serif";
-        ctx.fillText(v.slice(0, 28), sx + 12, 372);
+        ctx.fillText(v.slice(0, 28), sx + 12, 376);
         sx += 274;
       });
     }

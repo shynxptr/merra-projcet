@@ -128,6 +128,8 @@ export const profilesModule: MerraModule = {
           .filter(Boolean)
           .map((b) => `${b!.emoji} ${b!.name}`);
 
+        const lvl = ctx.db.p3.getLevelUser(interaction.guild.id, target.id);
+        const mp = ctx.db.p3.getMusicUserPrefs(interaction.guild.id, target.id);
         const png = await renderProfileCardPng({
           config: cfg,
           displayName: prof.displayName,
@@ -137,7 +139,16 @@ export const profilesModule: MerraModule = {
           bio: prof.bio,
           introAnswers: prof.introAnswers,
           badges: badgeNames,
-          headerAccent: prof.headerAccent,
+          headerAccent: mp.accentColor || prof.headerAccent,
+          bannerUrl: mp.bannerUrl,
+          radioName: mp.radioName,
+          levelSummary: {
+            overallLevel: lvl.overallLevel,
+            chatLevel: lvl.chatLevel,
+            voiceLevel: lvl.voiceLevel,
+            dailyStreak: lvl.dailyStreak,
+          },
+          musicStats: { songsPlayed: mp.songsPlayed, listenMinutes: Math.round(mp.listenSeconds / 60) },
           signature: prof.customSignature,
           themeBgStart: theme?.background,
           themeBgEnd: theme?.secondary,

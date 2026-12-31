@@ -102,6 +102,8 @@ export function registerWave2BMemberRoutes(
       return c.body(new Uint8Array(png), 200, { "Content-Type": "image/png" });
     }
 
+    const lvl = db.p3.getLevelUser(guildId, user.id);
+    const mp = db.p3.getMusicUserPrefs(guildId, user.id);
     const png = await renderProfileCardPng({
       config: cfg,
       displayName: prof?.displayName || user.username,
@@ -111,7 +113,16 @@ export function registerWave2BMemberRoutes(
       bio: prof?.bio ?? "",
       introAnswers: prof?.introAnswers ?? {},
       badges: prof?.selectedBadges ?? [],
-      headerAccent: prof?.headerAccent,
+      headerAccent: mp.accentColor || prof?.headerAccent,
+      bannerUrl: mp.bannerUrl,
+      radioName: mp.radioName,
+      levelSummary: {
+        overallLevel: lvl.overallLevel,
+        chatLevel: lvl.chatLevel,
+        voiceLevel: lvl.voiceLevel,
+        dailyStreak: lvl.dailyStreak,
+      },
+      musicStats: { songsPlayed: mp.songsPlayed, listenMinutes: Math.round(mp.listenSeconds / 60) },
       signature: prof?.customSignature,
       themeBgStart: theme?.background,
       themeBgEnd: theme?.secondary,

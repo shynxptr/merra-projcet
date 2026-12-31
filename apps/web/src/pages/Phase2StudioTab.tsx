@@ -9,11 +9,16 @@ interface Props {
 }
 
 export function Phase2StudioTab({ config, channels, onChange }: Props) {
-  const [section, setSection] = useState<"public" | "community" | "tickets" | "booster" | "readonly">("public");
+  const [section, setSection] = useState<"public" | "community" | "tickets" | "booster" | "readonly" | "phase3">("public");
   const p2 = config.phase2;
+  const p3 = config.phase3;
 
   const updateP2 = (patch: Partial<GuildConfig["phase2"]>) => {
     onChange({ ...config, phase2: { ...p2, ...patch } });
+  };
+
+  const updateP3 = (patch: Partial<GuildConfig["phase3"]>) => {
+    onChange({ ...config, phase3: { ...p3, ...patch } });
   };
 
   const movePublicSection = (idx: number, dir: -1 | 1) => {
@@ -41,6 +46,7 @@ export function Phase2StudioTab({ config, channels, onChange }: Props) {
             ["tickets", "🎫 Helpdesk & Tiket"],
             ["booster", "💎 Booster & Profil"],
             ["readonly", "🔒 Read-Only & Quiet Hours"],
+            ["phase3", "🚀 Fase 3: TempVoice, Level & Music"],
           ] as const
         ).map(([k, label]) => (
           <button
@@ -381,6 +387,97 @@ export function Phase2StudioTab({ config, channels, onChange }: Props) {
                 className="mt-1 w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-sm text-white"
               />
             </div>
+          </div>
+        </div>
+      )}
+      {section === "phase3" && (
+        <div className="grid gap-6 lg:grid-cols-3">
+          <div className="rounded-2xl border border-white/10 bg-zinc-900/50 p-5 space-y-3">
+            <h3 className="text-sm font-bold text-white">🔊 TempVoice 15-Button</h3>
+            <div>
+              <label className="text-xs text-zinc-400">Grace Period Anti-Reconnect (Detik)</label>
+              <input
+                type="number"
+                min={0}
+                max={300}
+                value={p3.tempvoice.emptyGraceSeconds}
+                onChange={(e) => updateP3({ tempvoice: { ...p3.tempvoice, emptyGraceSeconds: Number(e.target.value) || 15 } })}
+                className="mt-1 w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-sm text-white"
+              />
+            </div>
+            <label className="flex items-center justify-between text-xs text-zinc-300">
+              <span>Izinkan Semua Bot Menjaga Room</span>
+              <input
+                type="checkbox"
+                checked={p3.tempvoice.allowAnyBotStay}
+                onChange={(e) => updateP3({ tempvoice: { ...p3.tempvoice, allowAnyBotStay: e.target.checked } })}
+              />
+            </label>
+          </div>
+
+          <div className="rounded-2xl border border-white/10 bg-zinc-900/50 p-5 space-y-3">
+            <h3 className="text-sm font-bold text-white">📊 3-Track Leveling & Role Shop</h3>
+            <div>
+              <label className="text-xs text-zinc-400">XP Multiplier (Event)</label>
+              <input
+                type="number"
+                step={0.5}
+                min={0.5}
+                max={10}
+                value={p3.leveling.xpMultiplier}
+                onChange={(e) => updateP3({ leveling: { ...p3.leveling, xpMultiplier: Number(e.target.value) || 1 } })}
+                className="mt-1 w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-sm text-white"
+              />
+            </div>
+            <div>
+              <label className="text-xs text-zinc-400">Level Points per Level Up</label>
+              <input
+                type="number"
+                min={0}
+                max={100}
+                value={p3.leveling.pointsPerLevelUp}
+                onChange={(e) => updateP3({ leveling: { ...p3.leveling, pointsPerLevelUp: Number(e.target.value) || 1 } })}
+                className="mt-1 w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-sm text-white"
+              />
+            </div>
+            <label className="flex items-center justify-between text-xs text-zinc-300">
+              <span>Aktifkan Voice Pair Streaks 🔥</span>
+              <input
+                type="checkbox"
+                checked={p3.leveling.enableVoicePairStreaks}
+                onChange={(e) => updateP3({ leveling: { ...p3.leveling, enableVoicePairStreaks: e.target.checked } })}
+              />
+            </label>
+          </div>
+
+          <div className="rounded-2xl border border-white/10 bg-zinc-900/50 p-5 space-y-3">
+            <h3 className="text-sm font-bold text-white">📻 Free Music & Custom Prefix</h3>
+            <div>
+              <label className="text-xs text-zinc-400">Prefix Default Server</label>
+              <input
+                maxLength={8}
+                value={p3.music.defaultPrefix}
+                onChange={(e) => updateP3({ music: { ...p3.music, defaultPrefix: e.target.value || "m!" } })}
+                className="mt-1 w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-sm text-white"
+              />
+            </div>
+            <div>
+              <label className="text-xs text-zinc-400">Nama Radio Default</label>
+              <input
+                maxLength={40}
+                value={p3.music.defaultRadioName}
+                onChange={(e) => updateP3({ music: { ...p3.music, defaultRadioName: e.target.value || "Merra Radio" } })}
+                className="mt-1 w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-sm text-white"
+              />
+            </div>
+            <label className="flex items-center justify-between text-xs text-zinc-300">
+              <span>Izinkan Member Atur Prefix Pribadi</span>
+              <input
+                type="checkbox"
+                checked={p3.music.allowPersonalPrefix}
+                onChange={(e) => updateP3({ music: { ...p3.music, allowPersonalPrefix: e.target.checked } })}
+              />
+            </label>
           </div>
         </div>
       )}
