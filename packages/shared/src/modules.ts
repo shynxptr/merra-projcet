@@ -313,11 +313,11 @@ export const MODULE_CATALOG: ReadonlyArray<ModuleCatalogItem> = [
   },
   {
     id: "moderation",
-    name: "Moderation & Cases",
-    description: "Kick, ban, timeout, warn with custom Canvas case banners & logs.",
+    name: "Moderation, Pasal-Pasal & Two-Key Cases",
+    description: "Zero-hardcode Bab/Pasal/Ayat rulebook, point escalation, Two-Key approval, auto-unban & Staff Bab V eval.",
     suite: "staff_mod",
     phase: 4,
-    defaultEnabled: false,
+    defaultEnabled: true,
     hasCardComposer: true,
     hasMessageTemplate: true,
     emojiSlots: [

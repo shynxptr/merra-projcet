@@ -82,6 +82,24 @@ export function PublicSitePage({ guildOrSlug }: { guildOrSlug: string }) {
   const [inviteBy, setInviteBy] = useState("Temanmu");
   const [randomNote, setRandomNote] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
+  const [rulebook, setRulebook] = useState<{
+    enabled: boolean;
+    maxPoints: number;
+    panelFooter: string;
+    babs: Array<{ id: string; label: string; description: string }>;
+    rules: Array<{
+      code: string;
+      bab: string;
+      babLabel: string;
+      pasalTitle: string;
+      shortLabel: string;
+      summary: string;
+      pointsOptions: number[];
+      extraNote?: string;
+    }>;
+    pointTiers: Array<{ minPoints: number; actionLabel: string; resetDays: number | null }>;
+  } | null>(null);
+  const [ruleBab, setRuleBab] = useState<string>("ALL");
 
   useEffect(() => {
     fetch(`/api/public/${encodeURIComponent(guildOrSlug)}/site`)
@@ -91,6 +109,12 @@ export function PublicSitePage({ guildOrSlug }: { guildOrSlug: string }) {
         else setData(res);
       })
       .catch(() => setError("Gagal memuat halaman publik."));
+    fetch(`/api/public/${encodeURIComponent(guildOrSlug)}/rulebook`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((rb) => {
+        if (rb && rb.enabled) setRulebook(rb);
+      })
+      .catch(() => {});
   }, [guildOrSlug]);
 
   const accent = data?.brand.primaryColor || "#7C83FD";
@@ -606,6 +630,74 @@ export function PublicSitePage({ guildOrSlug }: { guildOrSlug: string }) {
             />
           </div>
         </section>
+
+        {/* Buku Peraturan & Pasal Resmi (Zero-Hardcode per Server) */}
+        {rulebook && rulebook.rules.length > 0 && (
+          <section id="pasal" className={`rounded-2xl border p-5 space-y-4 ${cardClass}`}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-lg font-bold">⚖️ Buku Peraturan & Pasal Resmi</h2>
+                <p className="text-xs opacity-70">{rulebook.panelFooter}</p>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setRuleBab("ALL")}
+                  className={`rounded-lg px-2.5 py-1 text-xs font-medium ${
+                    ruleBab === "ALL" ? "bg-indigo-600 text-white" : "bg-white/10 opacity-75"
+                  }`}
+                >
+                  Semua ({rulebook.rules.length})
+                </button>
+                {rulebook.babs.map((b) => (
+                  <button
+                    key={b.id}
+                    type="button"
+                    onClick={() => setRuleBab(b.id)}
+                    className={`rounded-lg px-2.5 py-1 text-xs font-medium ${
+                      ruleBab === b.id ? "bg-indigo-600 text-white" : "bg-white/10 opacity-75"
+                    }`}
+                  >
+                    Bab {b.id}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {rulebook.pointTiers.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {rulebook.pointTiers.map((t, i) => (
+                  <span
+                    key={i}
+                    className="rounded-lg border border-white/10 bg-black/20 px-2.5 py-1 text-[11px]"
+                  >
+                    <strong>{t.minPoints} Poin</strong> → {t.actionLabel}{" "}
+                    <span className="opacity-60">
+                      ({t.resetDays ? `Reset ${t.resetDays}h` : "Permanen"})
+                    </span>
+                  </span>
+                ))}
+              </div>
+            )}
+
+            <div className="grid gap-3 md:grid-cols-2">
+              {rulebook.rules
+                .filter((r) => (ruleBab === "ALL" || r.bab === ruleBab) && (!q || r.pasalTitle.toLowerCase().includes(q) || r.summary.toLowerCase().includes(q) || r.code.toLowerCase().includes(q)))
+                .map((r) => (
+                  <div key={r.code} className="rounded-xl border border-white/10 bg-black/20 p-3.5 space-y-1">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-mono font-bold text-indigo-400">{r.babLabel}</span>
+                      <span className="rounded bg-amber-500/20 px-2 py-0.5 text-[10px] font-semibold text-amber-300">
+                        {r.pointsOptions.join("–")} Poin
+                      </span>
+                    </div>
+                    <div className="text-xs font-bold">{r.pasalTitle}</div>
+                    <p className="text-xs opacity-80 leading-relaxed">{r.summary}</p>
+                  </div>
+                ))}
+            </div>
+          </section>
+        )}
 
         {/* Arsip Kabar Server */}
         {data.newsArchive.length > 0 && (

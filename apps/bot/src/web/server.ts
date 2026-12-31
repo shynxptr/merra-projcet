@@ -31,6 +31,7 @@ import { registerPublicSiteRoutes, resolveGuildIdBySlugOrId } from "./routes/pub
 import { registerWave3AAdminRoutes, registerWave3AMemberRoutes } from "./routes/wave3a.routes.js";
 import { registerWave3BMemberRoutes, registerWave3BPublicRoutes } from "./routes/wave3b.routes.js";
 import { registerWave3CMemberRoutes } from "./routes/wave3c.routes.js";
+import { registerWave4AAdminRoutes, registerWave4APublicRoutes } from "./routes/wave4a.routes.js";
 
 export interface WebServerHandle {
   io: SocketIOServer;
@@ -121,6 +122,7 @@ export function startWebServer(opts: {
   registerWave2APublicRoutes(publicApi, deps);
   registerPublicSiteRoutes(publicApi, deps);
   registerWave3BPublicRoutes(publicApi, deps);
+  registerWave4APublicRoutes(publicApi, deps);
   app.route("/api/public", publicApi);
 
   // Member Portal API (logged-in members, does not require admin guild access)
@@ -146,6 +148,7 @@ export function startWebServer(opts: {
   registerWave2CAdminRoutes(api, deps);
   registerWave2DAdminRoutes(api, deps);
   registerWave3AAdminRoutes(api, deps);
+  registerWave4AAdminRoutes(api, deps);
   app.route("/api", api);
 
   // Serve built React static bundle in production (0 MB extra server!) + OpenGraph meta injection

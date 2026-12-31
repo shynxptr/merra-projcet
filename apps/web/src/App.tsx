@@ -13,6 +13,7 @@ import {
   Zap,
   Inbox,
   SlidersHorizontal,
+  Scale,
 } from "lucide-react";
 import { io } from "socket.io-client";
 import type { GuildConfig, UploadedAsset } from "@merra/shared";
@@ -47,6 +48,9 @@ const AdminInboxTab = lazy(() =>
 const Phase2StudioTab = lazy(() =>
   import("./pages/Phase2StudioTab.js").then((m) => ({ default: m.Phase2StudioTab }))
 );
+const ModerationTab = lazy(() =>
+  import("./pages/ModerationTab.js").then((m) => ({ default: m.ModerationTab }))
+);
 const PublicSitePage = lazy(() =>
   import("./pages/PublicSitePage.js").then((m) => ({ default: m.PublicSitePage }))
 );
@@ -54,7 +58,15 @@ const MemberPortalPage = lazy(() =>
   import("./pages/MemberPortalPage.js").then((m) => ({ default: m.MemberPortalPage }))
 );
 
-type TabKey = "overview" | "inbox" | "phase2" | "assets" | "cards" | "messages" | "automation";
+type TabKey =
+  | "overview"
+  | "inbox"
+  | "phase2"
+  | "moderation"
+  | "assets"
+  | "cards"
+  | "messages"
+  | "automation";
 
 export function App() {
   const pathname = typeof window !== "undefined" ? window.location.pathname : "/";
@@ -297,7 +309,8 @@ function AdminStudioApp() {
   const navItems: Array<{ key: TabKey; label: string; desc: string; icon: typeof LayoutGrid }> = [
     { key: "overview", label: "Overview & Modules", desc: "Identity, toggles & routing", icon: LayoutGrid },
     { key: "inbox", label: "Admin Inbox & Tools", desc: "Drafts, broadcast & health", icon: Inbox },
-    { key: "phase2", label: "Member Suite (F2)", desc: "Public site, playlist & tickets", icon: SlidersHorizontal },
+    { key: "phase2", label: "Member Suite (F2–F3)", desc: "Public site, voice, level & music", icon: SlidersHorizontal },
+    { key: "moderation", label: "Moderation & Pasal", desc: "Buku pasal, poin & Two-Key", icon: Scale },
     { key: "assets", label: "Assets & Emojis", desc: "PNG, GIF, icons & fonts", icon: ImageIcon },
     { key: "cards", label: "Card / Banner Studio", desc: "Interactive canvas editor", icon: Palette },
     { key: "messages", label: "Components V2 Builder", desc: "Live panels & sync", icon: MessageSquareCode },
@@ -640,6 +653,20 @@ function AdminStudioApp() {
               config={config}
               channels={discordMeta.channels}
               onChange={handleConfigChange}
+            />
+          )}
+
+          {config && tab === "moderation" && (
+            <ModerationTab
+              guildId={activeGuildId}
+              config={config}
+              discordMeta={discordMeta}
+              onChange={handleConfigChange}
+              onConfigReload={(updated) => {
+                setConfig(updated);
+                setDirty(false);
+              }}
+              onNotify={notify}
             />
           )}
 

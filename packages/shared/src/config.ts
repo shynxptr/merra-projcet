@@ -6,6 +6,7 @@ import { MODULE_CATALOG } from "./modules.js";
 import { PlanTierSchema } from "./plans.js";
 import { Phase2ConfigSchema, createDefaultPhase2Config } from "./phase2.js";
 import { Phase3ConfigSchema, createDefaultPhase3Config } from "./phase3.js";
+import { Phase4ConfigSchema, createDefaultPhase4Config } from "./phase4.js";
 
 export const BrandConfigSchema = z.object({
   serverName: z.string().default("My Server"),
@@ -145,6 +146,7 @@ export const GuildConfigSchema = z.object({
   }),
   phase2: Phase2ConfigSchema.default(() => createDefaultPhase2Config()),
   phase3: Phase3ConfigSchema.default(() => createDefaultPhase3Config()),
+  phase4: Phase4ConfigSchema.default(() => createDefaultPhase4Config()),
   updatedAt: z.string(),
 });
 
@@ -222,6 +224,7 @@ export function createDefaultGuildConfig(guildId: string, serverName = "My Serve
     },
     phase2: createDefaultPhase2Config(),
     phase3: createDefaultPhase3Config(),
+    phase4: createDefaultPhase4Config(),
     updatedAt: new Date().toISOString(),
   };
 }
