@@ -3,7 +3,6 @@ import {
   ButtonBuilder,
   ButtonStyle,
   ChannelType,
-  EmbedBuilder,
   Events,
   GatewayIntentBits,
   MessageFlags,
@@ -16,6 +15,7 @@ import {
 } from "discord.js";
 import type { GuildConfig, TicketCategory } from "@merra/shared";
 import { defineModule, type BotContext } from "../../core/types.js";
+import { buildV2Card } from "../../core/v2-ui.js";
 import {
   formatDurationShort,
   getPublicSlugUrl,
@@ -134,11 +134,6 @@ export async function openFrictionlessTicket(opts: {
     descLines.push(`\n💡 *${cat.friendlyTip}*`);
   }
 
-  const embed = new EmbedBuilder()
-    .setColor(parseColor(cfg.brand.primaryColor))
-    .setTitle(`${cat.emoji} Tiket #${padded} — ${cat.name}`)
-    .setDescription(descLines.join("\n"));
-
   const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
     new ButtonBuilder()
       .setCustomId(`tickets:claim:${rec.id}`)
@@ -163,11 +158,15 @@ export async function openFrictionlessTicket(opts: {
   );
 
   const staffMentions = cat.staffRoleIds.filter(Boolean).map((id) => `<@&${id}>`).join(" ");
-  await ch.send({
-    content: `<@${member.id}>${staffMentions ? ` ${staffMentions}` : ""}`,
-    embeds: [embed],
-    components: [row],
-  });
+  await ch.send(
+    buildV2Card({
+      accentColor: cfg.brand.primaryColor,
+      eyebrow: `${cfg.brand.serverName} · Helpdesk Tiket`,
+      title: `${cat.emoji} Tiket #${padded} — ${cat.name}`,
+      description: `<@${member.id}>${staffMentions ? ` ${staffMentions}` : ""}\n\n${descLines.join("\n")}`,
+      components: [row],
+    })
+  );
 
   ctx.eventsBus.emit(guild.id, "info", "Tickets", `Ticket #${padded} (${cat.name}) opened by ${member.user.tag}`);
   return { ticketId: rec.id, channelId: ch.id, ticketNumber: rec.ticketNumber };
@@ -175,13 +174,6 @@ export async function openFrictionlessTicket(opts: {
 
 export function buildTicketPanelPayload(config: GuildConfig) {
   const cats = config.phase2.tickets.categories;
-  const embed = new EmbedBuilder()
-    .setColor(parseColor(config.brand.primaryColor))
-    .setTitle(`🎫 Helpdesk & Pelayanan Member — ${config.brand.serverName}`)
-    .setDescription(
-      "Butuh bantuan? Klik kategori di bawah ini — **tanpa form ribet**, channel tiket langsung terbuka untukmu!"
-    );
-
   const row = new ActionRowBuilder<ButtonBuilder>();
   for (const cat of cats.slice(0, 5)) {
     row.addComponents(
@@ -191,7 +183,14 @@ export function buildTicketPanelPayload(config: GuildConfig) {
         .setStyle(ButtonStyle.Primary)
     );
   }
-  return { embeds: [embed], components: cats.length > 0 ? [row] : [] };
+  return buildV2Card({
+    accentColor: config.brand.primaryColor,
+    eyebrow: `${config.brand.serverName} · Member Helpdesk`,
+    title: `🎫 Helpdesk & Pelayanan Member — ${config.brand.serverName}`,
+    description:
+      "Butuh bantuan? Klik kategori di bawah ini — **tanpa form ribet**, channel tiket langsung terbuka untukmu!",
+    components: cats.length > 0 ? [row] : [],
+  });
 }
 
 let ticketLoop: NodeJS.Timeout | null = null;
@@ -529,17 +528,6 @@ export const ticketsModule = defineModule({
         const cat = cfg.phase2.tickets.categories.find((c) => c.id === ticket.categoryId);
         const transcriptUrl = `${getPublicSlugUrl(ctx.env.publicUrl, cfg)}/transcript/${ticket.id}`;
 
-        const summaryEmbed = new EmbedBuilder()
-          .setColor(parseColor(cfg.brand.secondaryColor))
-          .setTitle(`📋 Ringkasan Tiket #${String(ticket.ticketNumber).padStart(3, "0")}`)
-          .setDescription(
-            `• **Kategori:** ${cat?.name ?? ticket.categoryId}\n` +
-              `• **Ditangani oleh:** ${ticket.claimedByName ?? "Tim Staff"}\n` +
-              `• **Durasi:** ${duration}\n` +
-              `• **Transcript Web:** ${transcriptUrl}\n\n` +
-              `Bagaimana pelayanan kami hari ini? Klik bintang di bawah ini!`
-          );
-
         const rateRow = new ActionRowBuilder<ButtonBuilder>().addComponents(
           [1, 2, 3, 4, 5].map((stars) =>
             new ButtonBuilder()
@@ -556,7 +544,18 @@ export const ticketsModule = defineModule({
           prefKey: "dmTranscript",
           title: `Ringkasan Tiket #${String(ticket.ticketNumber).padStart(3, "0")}`,
           content: `Tiketmu sudah selesai (${duration}). Transcript: ${transcriptUrl}`,
-          payload: { embeds: [summaryEmbed], components: [rateRow] },
+          payload: buildV2Card({
+            accentColor: cfg.brand.secondaryColor,
+            eyebrow: "Tiket Ditutup · Rating Pelayanan",
+            title: `📋 Ringkasan Tiket #${String(ticket.ticketNumber).padStart(3, "0")}`,
+            description:
+              `• **Kategori:** ${cat?.name ?? ticket.categoryId}\n` +
+              `• **Ditangani oleh:** ${ticket.claimedByName ?? "Tim Staff"}\n` +
+              `• **Durasi:** ${duration}\n` +
+              `• **Transcript Web:** ${transcriptUrl}\n\n` +
+              `Bagaimana pelayanan kami hari ini? Klik bintang di bawah ini!`,
+            components: [rateRow],
+          }),
         });
 
         await interaction.reply({

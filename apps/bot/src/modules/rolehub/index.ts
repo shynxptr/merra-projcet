@@ -2,7 +2,6 @@ import {
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
-  EmbedBuilder,
   GatewayIntentBits,
   MessageFlags,
   PermissionFlagsBits,
@@ -13,20 +12,11 @@ import {
 } from "discord.js";
 import type { GuildConfig, RoleHubGroup } from "@merra/shared";
 import { defineModule, type BotContext } from "../../core/types.js";
-
-function parseColor(hex: string): number {
-  return Number.parseInt(hex.replace("#", ""), 16) || 0x7c83fd;
-}
+import { buildV2Card } from "../../core/v2-ui.js";
 
 export function buildRoleHubPayload(config: GuildConfig, guild?: Guild | null) {
   const rh = config.phase2.rolehub;
-  const embed = new EmbedBuilder()
-    .setColor(parseColor(config.brand.primaryColor))
-    .setTitle(`🎭 Role Hub — ${config.brand.serverName}`)
-    .setDescription(
-      "Pilih role minat, notifikasi, dan channel favoritmu secara mandiri di bawah ini. Kamu juga bisa jeda ping kapan saja dengan tombol **Snooze Ping**!"
-    );
-
+  const fields: Array<{ name: string; value: string }> = [];
   const rows: ActionRowBuilder<any>[] = [];
 
   for (const group of rh.groups.slice(0, 3)) {
@@ -40,7 +30,7 @@ export function buildRoleHubPayload(config: GuildConfig, guild?: Guild | null) {
         item.description ? ` — ${item.description}` : ""
       }`;
     });
-    embed.addFields({
+    fields.push({
       name: `${group.title}`,
       value: lines.length > 0 ? lines.join("\n").slice(0, 1024) : "_Belum ada role dikonfigurasi._",
     });
@@ -120,7 +110,15 @@ export function buildRoleHubPayload(config: GuildConfig, guild?: Guild | null) {
   );
   rows.push(utilityRow);
 
-  return { embeds: [embed], components: rows.slice(0, 5) };
+  return buildV2Card({
+    accentColor: config.brand.primaryColor,
+    eyebrow: `${config.brand.serverName} · Self-Role Hub`,
+    title: `🎭 Role Hub — ${config.brand.serverName}`,
+    description:
+      "Pilih role minat, notifikasi, dan channel favoritmu secara mandiri di bawah ini. Kamu juga bisa jeda ping kapan saja dengan tombol **Snooze Ping**!",
+    fields,
+    components: rows.slice(0, 5),
+  });
 }
 
 function getAllSelfRoleIds(config: GuildConfig): Set<string> {

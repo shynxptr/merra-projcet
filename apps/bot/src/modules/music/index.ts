@@ -3,7 +3,6 @@ import {
   AttachmentBuilder,
   ButtonBuilder,
   ButtonStyle,
-  EmbedBuilder,
   Events,
   MessageFlags,
   PermissionFlagsBits,
@@ -13,6 +12,7 @@ import {
 import type { MerraModule } from "../../core/types.js";
 import { renderProfileCardPng } from "../../core/phase2-canvas.js";
 import { renderNowPlayingCardPng } from "../../core/phase3-canvas.js";
+import { buildV2Card } from "../../core/v2-ui.js";
 
 export interface QueuedTrack {
   id: string;
@@ -312,15 +312,20 @@ export const musicModule: MerraModule = {
       async execute(interaction) {
         if (!interaction.guild) return;
         const s = getOrCreateMusicSession(interaction.guild.id);
-        const embed = new EmbedBuilder()
-          .setColor(Number.parseInt(s.accentColor.replace("#", ""), 16) || 0x0ea5e9)
-          .setTitle(`📻 ${s.radioName} · Queue`)
-          .setDescription(
-            (s.current ? `▶️ **Now Playing:** ${s.current.title} (${s.current.requesterName})\n\n` : "Tidak ada lagu yang diputar.\n\n") +
-              (s.queue.length ? s.queue.slice(0, 12).map((t, i) => `**${i + 1}.** ${t.title} — *${t.requesterName}*`).join("\n") : "_Antrean kosong_")
-          )
-          .setFooter({ text: `🔊 ${s.volume}% · 🔁 ${s.loopMode} · ♾️ 24/7: ${s.is247 ? "ON" : "OFF"} · Filter: ${s.filter}` });
-        await interaction.reply({ embeds: [embed], components: [buildPlayerButtons()] });
+        await interaction.reply(
+          buildV2Card({
+            accentColor: s.accentColor || "#0EA5E9",
+            eyebrow: "100% Free Music Radio",
+            title: `📻 ${s.radioName} · Queue`,
+            description:
+              (s.current ? `▶️ **Now Playing:** ${s.current.title} (${s.current.requesterName})\n\n` : "Tidak ada lagu yang diputar.\n\n") +
+              (s.queue.length
+                ? s.queue.slice(0, 12).map((t, i) => `**${i + 1}.** ${t.title} — *${t.requesterName}*`).join("\n")
+                : "_Antrean kosong_"),
+            components: [buildPlayerButtons()],
+            footer: `🔊 ${s.volume}% · 🔁 ${s.loopMode} · ♾️ 24/7: ${s.is247 ? "ON" : "OFF"} · Filter: ${s.filter}`,
+          })
+        );
       },
     },
     // /247 — 100% Free 24/7 Radio toggle

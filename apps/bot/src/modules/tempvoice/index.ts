@@ -3,7 +3,6 @@ import {
   ButtonBuilder,
   ButtonStyle,
   ChannelType,
-  EmbedBuilder,
   Events,
   MessageFlags,
   ModalBuilder,
@@ -17,6 +16,7 @@ import {
 } from "discord.js";
 import type { GuildConfig } from "@merra/shared";
 import type { BotContext, MerraModule } from "../../core/types.js";
+import { buildV2Card } from "../../core/v2-ui.js";
 
 const pendingDeletions = new Map<string, NodeJS.Timeout>();
 const createCooldowns = new Map<string, number>();
@@ -93,12 +93,6 @@ async function ensureStayBotsPermissions(channel: VoiceChannel, config: GuildCon
 
 export function buildTempVoiceInterfacePayload(config: GuildConfig) {
   const tvCfg = config.phase3.tempvoice;
-  const embed = new EmbedBuilder()
-    .setColor(Number.parseInt(config.brand.primaryColor.replace("#", ""), 16) || 0x7c83fd)
-    .setTitle(tvCfg.panelTitle)
-    .setDescription(tvCfg.panelDescription)
-    .setFooter({ text: `${config.brand.serverName} · 15-Button TempVoice + AFK/Music Keep-Alive` });
-
   const rows: ActionRowBuilder<ButtonBuilder>[] = [];
   for (let i = 0; i < TV_BUTTONS.length; i += 5) {
     const chunk = TV_BUTTONS.slice(i, i + 5);
@@ -114,7 +108,14 @@ export function buildTempVoiceInterfacePayload(config: GuildConfig) {
       )
     );
   }
-  return { embeds: [embed], components: rows };
+  return buildV2Card({
+    accentColor: config.brand.primaryColor,
+    eyebrow: `${config.brand.serverName} · TempVoice Studio`,
+    title: tvCfg.panelTitle,
+    description: tvCfg.panelDescription,
+    components: rows,
+    footer: `${config.brand.serverName} · 15-Button TempVoice + AFK/Music Keep-Alive`,
+  });
 }
 
 function scheduleRoomDeletion(ctx: BotContext, channel: VoiceChannel, config: GuildConfig): void {

@@ -2,7 +2,6 @@ import {
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
-  EmbedBuilder,
   Events,
   GatewayIntentBits,
   MessageFlags,
@@ -13,6 +12,7 @@ import {
 } from "discord.js";
 import { defineModule } from "../../core/types.js";
 import { getPublicSlugUrl, parseDurationMs, safeSendMemberDM } from "../../core/phase2-helpers.js";
+import { buildV2Card, buildV2Update } from "../../core/v2-ui.js";
 import { activatePingSnooze, restorePingSnooze } from "../rolehub/index.js";
 import { isRecentJoinForAntiDoublePing } from "../welcome/index.js";
 
@@ -35,29 +35,14 @@ function buildSocialFixLink(content: string): string | null {
   return null;
 }
 
-function buildNotifikasiPayload(guildId: string, userId: string, ctx: import("../../core/types.js").BotContext) {
+function buildNotifikasiPayload(
+  guildId: string,
+  userId: string,
+  ctx: import("../../core/types.js").BotContext,
+  forUpdate = false
+) {
   const prefs = ctx.db.p2.getMemberPrefs(guildId, userId);
   const unreadFallback = prefs.fallbackInbox.filter((f) => !f.read).length;
-
-  const embed = new EmbedBuilder()
-    .setColor(0x7c83fd)
-    .setTitle("🔔 Pengaturan DM Bot & Privasi Ultah")
-    .setDescription(
-      `Atur pesan apa saja yang boleh dikirim bot ke DM kamu (1 klik toggle):\n\n` +
-        `• Reminder Pribadi: ${prefs.dmReminder ? "✅ ON" : "❌ OFF"}\n` +
-        `• Bookmark Pesan: ${prefs.dmBookmark ? "✅ ON" : "❌ OFF"}\n` +
-        `• Transcript Tiket: ${prefs.dmTranscript ? "✅ ON" : "❌ OFF"}\n` +
-        `• Time Capsule: ${prefs.dmCapsule ? "✅ ON" : "❌ OFF"}\n` +
-        `• Ucapan Ultah & Giveaway: ${prefs.dmBirthday ? "✅ ON" : "❌ OFF"}\n` +
-        `• Mode Perayaan Ultah/Anniversary: **${
-          prefs.birthdayPrivacy === "public"
-            ? "Publik di Channel"
-            : prefs.birthdayPrivacy === "dm"
-              ? "Privat via DM"
-              : "Off"
-        }**` +
-        (unreadFallback > 0 ? `\n\n📥 **${unreadFallback} pesan tertunda** (saat DM tertutup) tersedia untuk dibaca!` : "")
-    );
 
   const row1 = new ActionRowBuilder<ButtonBuilder>().addComponents(
     new ButtonBuilder().setCustomId("util:pref:dmReminder").setLabel("Reminder").setStyle(prefs.dmReminder ? ButtonStyle.Success : ButtonStyle.Secondary),
@@ -72,7 +57,29 @@ function buildNotifikasiPayload(guildId: string, userId: string, ctx: import("..
     new ButtonBuilder().setCustomId("util:fallback_inbox").setLabel(`📥 Pesan Tertunda (${unreadFallback})`).setStyle(ButtonStyle.Secondary)
   );
 
-  return { embeds: [embed], components: [row1, row2] };
+  const opts = {
+    accentColor: 0x7c83fd,
+    eyebrow: "Preferensi Member",
+    title: "🔔 Pengaturan DM Bot & Privasi Ultah",
+    description:
+      `Atur pesan apa saja yang boleh dikirim bot ke DM kamu (1 klik toggle):\n\n` +
+      `• Reminder Pribadi: ${prefs.dmReminder ? "✅ ON" : "❌ OFF"}\n` +
+      `• Bookmark Pesan: ${prefs.dmBookmark ? "✅ ON" : "❌ OFF"}\n` +
+      `• Transcript Tiket: ${prefs.dmTranscript ? "✅ ON" : "❌ OFF"}\n` +
+      `• Time Capsule: ${prefs.dmCapsule ? "✅ ON" : "❌ OFF"}\n` +
+      `• Ucapan Ultah & Giveaway: ${prefs.dmBirthday ? "✅ ON" : "❌ OFF"}\n` +
+      `• Mode Perayaan Ultah/Anniversary: **${
+        prefs.birthdayPrivacy === "public"
+          ? "Publik di Channel"
+          : prefs.birthdayPrivacy === "dm"
+            ? "Privat via DM"
+            : "Off"
+      }**` +
+      (unreadFallback > 0 ? `\n\n📥 **${unreadFallback} pesan tertunda** (saat DM tertutup) tersedia untuk dibaca!` : ""),
+    components: [row1, row2],
+  };
+
+  return forUpdate ? buildV2Update(opts) : buildV2Card({ ...opts, ephemeral: true });
 }
 
 let reminderTimer: NodeJS.Timeout | null = null;
@@ -231,17 +238,6 @@ export const utilitiesModule = defineModule({
         const cfg = ctx.db.getGuildConfig(interaction.guild.id, interaction.guild.name);
         const firstCat = cfg.phase2.tickets.categories[0];
 
-        const embed = new EmbedBuilder()
-          .setColor(parseColor(cfg.brand.primaryColor))
-          .setTitle(`✨ Menu Member — ${cfg.brand.serverName}`)
-          .setDescription(
-            "Semua fitur self-service dalam 1 tempat! Klik tombol di bawah atau buka **Member Portal**:\n\n" +
-              "• **Identitas**: `/intro`, `/profile`, `/preview`, `/nick`\n" +
-              "• **Booster & Perks**: `/booster`, `/twibbon`, `/ucapan`\n" +
-              "• **Komunitas**: `/kabar`, `/faq`, `/kamus`, `/bantu`\n" +
-              "• **Kenyamanan**: `/afk`, `/hiatus`, `/remind`, `/notifikasi`"
-          );
-
         const row1 = new ActionRowBuilder<ButtonBuilder>().addComponents(
           new ButtonBuilder().setCustomId("rolehub:myroles").setLabel("🎭 Role Saya").setStyle(ButtonStyle.Primary),
           new ButtonBuilder().setCustomId("guide:tour:start").setLabel("🌱 Tour Baru di Sini").setStyle(ButtonStyle.Success),
@@ -263,7 +259,21 @@ export const utilitiesModule = defineModule({
             .setURL(getPublicSlugUrl(ctx.env.publicUrl, cfg, "portal"))
         );
 
-        await interaction.reply({ embeds: [embed], components: [row1, row2], flags: MessageFlags.Ephemeral });
+        await interaction.reply(
+          buildV2Card({
+            accentColor: cfg.brand.primaryColor,
+            eyebrow: `${cfg.brand.serverName} · Member Self-Service Hub`,
+            title: `✨ Menu Member — ${cfg.brand.serverName}`,
+            description:
+              "Semua fitur self-service dalam 1 tempat! Klik tombol di bawah atau buka **Member Portal**:\n\n" +
+              "• **Identitas**: `/intro`, `/profile`, `/preview`, `/nick`\n" +
+              "• **Booster & Perks**: `/booster`, `/twibbon`, `/ucapan`\n" +
+              "• **Komunitas**: `/kabar`, `/faq`, `/kamus`, `/bantu`, `/pasal`\n" +
+              "• **Kenyamanan**: `/afk`, `/hiatus`, `/remind`, `/notifikasi`",
+            components: [row1, row2],
+            ephemeral: true,
+          })
+        );
       },
     },
     {
@@ -376,10 +386,7 @@ export const utilitiesModule = defineModule({
         .setDescription("Atur toggle DM bot & privasi perayaan ulang tahunmu."),
       async execute(interaction, ctx) {
         if (!interaction.guild) return;
-        await interaction.reply({
-          ...buildNotifikasiPayload(interaction.guild.id, interaction.user.id, ctx),
-          flags: MessageFlags.Ephemeral,
-        });
+        await interaction.reply(buildNotifikasiPayload(interaction.guild.id, interaction.user.id, ctx, false) as any);
       },
     },
   ],
@@ -389,10 +396,7 @@ export const utilitiesModule = defineModule({
       moduleId: "utilities",
       async execute(interaction, ctx) {
         if (!interaction.guild) return;
-        await interaction.reply({
-          ...buildNotifikasiPayload(interaction.guild.id, interaction.user.id, ctx),
-          flags: MessageFlags.Ephemeral,
-        });
+        await interaction.reply(buildNotifikasiPayload(interaction.guild.id, interaction.user.id, ctx, false) as any);
       },
     },
     {
@@ -411,7 +415,7 @@ export const utilitiesModule = defineModule({
         prefs[key] = !prefs[key];
         if (key === "dmBirthday") prefs.dmGiveaway = prefs.dmBirthday;
         ctx.db.p2.saveMemberPrefs(prefs);
-        await interaction.update(buildNotifikasiPayload(interaction.guild.id, interaction.user.id, ctx));
+        await interaction.update(buildNotifikasiPayload(interaction.guild.id, interaction.user.id, ctx, true) as any);
       },
     },
     {
@@ -423,7 +427,7 @@ export const utilitiesModule = defineModule({
         const order: Array<"public" | "dm" | "off"> = ["public", "dm", "off"];
         prefs.birthdayPrivacy = order[(order.indexOf(prefs.birthdayPrivacy) + 1) % order.length];
         ctx.db.p2.saveMemberPrefs(prefs);
-        await interaction.update(buildNotifikasiPayload(interaction.guild.id, interaction.user.id, ctx));
+        await interaction.update(buildNotifikasiPayload(interaction.guild.id, interaction.user.id, ctx, true) as any);
       },
     },
     {

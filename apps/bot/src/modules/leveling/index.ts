@@ -1,7 +1,6 @@
 import {
   AttachmentBuilder,
   ChannelType,
-  EmbedBuilder,
   Events,
   MessageFlags,
   PermissionFlagsBits,
@@ -12,6 +11,7 @@ import {
 } from "discord.js";
 import type { MerraModule } from "../../core/types.js";
 import { renderLevelUpBannerPng, renderRankCardPng } from "../../core/phase3-canvas.js";
+import { buildV2Card } from "../../core/v2-ui.js";
 
 const chatCooldowns = new Map<string, number>();
 let voiceXpTimer: NodeJS.Timeout | null = null;
@@ -232,9 +232,14 @@ export const levelingModule: MerraModule = {
           const desc = pairs.length
             ? pairs.map((p, i) => `**${i + 1}.** ${p.userAName} & ${p.userBName} — 🔥 **${p.streakDays} hari** (${p.totalMinutes} menit)`).join("\n")
             : "Belum ada Voice Pair Streak. Nongkrong bareng teman di voice untuk memulai streak!";
-          await interaction.reply({
-            embeds: [new EmbedBuilder().setColor(0xf97316).setTitle(`💞 Top Voice Pair Streaks · ${interaction.guild.name}`).setDescription(desc)],
-          });
+          await interaction.reply(
+            buildV2Card({
+              accentColor: 0xf97316,
+              eyebrow: `${interaction.guild.name} · Voice Pair Streaks`,
+              title: "💞 Top Voice Pair Streaks",
+              description: desc,
+            })
+          );
           return;
         }
         const list = ctx.db.p3.listLeaderboard(interaction.guild.id, track, 10);
@@ -246,9 +251,14 @@ export const levelingModule: MerraModule = {
               )
               .join("\n")
           : "Belum ada data leveling di server ini.";
-        await interaction.reply({
-          embeds: [new EmbedBuilder().setColor(0x7c83fd).setTitle(`🏆 Leaderboard (${track.toUpperCase()}) · ${interaction.guild.name}`).setDescription(desc)],
-        });
+        await interaction.reply(
+          buildV2Card({
+            accentColor: 0x7c83fd,
+            eyebrow: `${interaction.guild.name} · 3-Track Leveling`,
+            title: `🏆 Leaderboard (${track.toUpperCase()})`,
+            description: desc,
+          })
+        );
       },
     },
     // /roleshop — Buy, Extend & Edit Custom Role using Level Points
@@ -303,17 +313,20 @@ export const levelingModule: MerraModule = {
 
         if (sub === "view") {
           const pkgLines = lCfg.shopPackages.map((p) => `• **${p.label}** — **${p.costPoints} Poin** (${p.days} hari)`).join("\n");
-          const embed = new EmbedBuilder()
-            .setColor(0x34d399)
-            .setTitle(`🛍️ Level Points Role Shop · ${interaction.guild.name}`)
-            .setDescription(
-              `Saldo kamu: **🪙 ${stats.levelPoints} Level Points**\n` +
+          await interaction.reply(
+            buildV2Card({
+              accentColor: 0x34d399,
+              eyebrow: `${interaction.guild.name} · Level Points Shop`,
+              title: "🛍️ Level Points Role Shop",
+              description:
+                `Saldo kamu: **🪙 ${stats.levelPoints} Level Points**\n` +
                 (curRole?.active
                   ? `Custom Role aktif: **${curRole.roleName}** (berakhir <t:${Math.floor(new Date(curRole.expiresAt).getTime() / 1000)}:R>)\n\n`
                   : "\n") +
-                `**Paket Tersedia:**\n${pkgLines}\n\nKelola juga lewat **Member Portal** (sama seperti Booster Studio)!`
-            );
-          await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
+                `**Paket Tersedia:**\n${pkgLines}\n\nKelola juga lewat **Member Portal** (sama seperti Booster Studio)!`,
+              ephemeral: true,
+            })
+          );
           return;
         }
 

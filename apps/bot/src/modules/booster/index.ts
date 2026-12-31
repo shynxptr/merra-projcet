@@ -2,7 +2,6 @@ import {
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
-  EmbedBuilder,
   Events,
   MessageFlags,
   SlashCommandBuilder,
@@ -11,6 +10,7 @@ import {
 } from "discord.js";
 import type { MerraModule } from "../../core/types.js";
 import { getReadOnlyNotice, safeSendMemberDM } from "../../core/phase2-helpers.js";
+import { buildV2Card } from "../../core/v2-ui.js";
 
 function parseColor(hex: string): number {
   return Number.parseInt(hex.replace("#", ""), 16) || 0x7c83fd;
@@ -58,15 +58,18 @@ export const boosterModule: MerraModule = {
           if (bCfg.notifyChannelId) {
             const ch = newMember.guild.channels.cache.get(bCfg.notifyChannelId) as TextChannel | undefined;
             if (ch?.isTextBased()) {
-              const embed = new EmbedBuilder()
-                .setColor(0xf472b6)
-                .setTitle("💎 Terima Kasih Sudah Boost Server!")
-                .setDescription(
-                  `Terima kasih banyak <@${newMember.id}> telah memberikan **Server Boost** untuk **${newMember.guild.name}**! 🎉\n\n` +
-                    `Kamu sekarang bisa mengatur **Custom Role 2-Warna**, **Auto-React Pribadi**, **Berbagi Role ke Teman**, dan **Custom Signature** lewat \`/booster\` atau Member Portal.`
+              await ch
+                .send(
+                  buildV2Card({
+                    accentColor: 0xf472b6,
+                    eyebrow: `${newMember.guild.name} · Server Boost`,
+                    title: "💎 Terima Kasih Sudah Boost Server!",
+                    description:
+                      `Terima kasih banyak <@${newMember.id}> telah memberikan **Server Boost** untuk **${newMember.guild.name}**! 🎉\n\n` +
+                      `Kamu sekarang bisa mengatur **Custom Role 2-Warna**, **Auto-React Pribadi**, **Berbagi Role ke Teman**, dan **Custom Signature** lewat \`/booster\` atau Member Portal.`,
+                  })
                 )
-                .setThumbnail(newMember.displayAvatarURL({ extension: "png", size: 256 }));
-              await ch.send({ embeds: [embed] }).catch(() => null);
+                .catch(() => null);
             }
           }
 
@@ -176,17 +179,23 @@ export const boosterModule: MerraModule = {
           const perksList = bCfg.perksList.length
             ? bCfg.perksList.map((p) => `✦ **${p}**`).join("\n")
             : "✦ **Custom Role 2-Warna & Icon**\n✦ **Berbagi Role ke Teman**\n✦ **Personal Auto-React**\n✦ **Bonus Peluang Giveaway**\n✦ **Custom Profile Signature**";
-          const embed = new EmbedBuilder()
-            .setColor(0xf472b6)
-            .setTitle(`💎 Fasilitas VIP Booster · ${interaction.guild.name}`)
-            .setDescription(perksList)
-            .addFields({
-              name: "Status Boost Kamu",
-              value: rec?.boostSince
-                ? `✨ Aktif Booster (**Lama Boost:** ${formatBoostDuration(rec.boostSince)})`
-                : "Belum aktif boost — boost server untuk membuka semua fasilitas di atas!",
-            });
-          await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
+          await interaction.reply(
+            buildV2Card({
+              accentColor: 0xf472b6,
+              eyebrow: `${interaction.guild.name} · Booster VIP`,
+              title: `💎 Fasilitas VIP Booster · ${interaction.guild.name}`,
+              description: perksList,
+              fields: [
+                {
+                  name: "Status Boost Kamu",
+                  value: rec?.boostSince
+                    ? `✨ Aktif Booster (**Lama Boost:** ${formatBoostDuration(rec.boostSince)})`
+                    : "Belum aktif boost — boost server untuk membuka semua fasilitas di atas!",
+                },
+              ],
+              ephemeral: true,
+            })
+          );
           return;
         }
 

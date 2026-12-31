@@ -3,7 +3,6 @@ import {
   AttachmentBuilder,
   ButtonBuilder,
   ButtonStyle,
-  EmbedBuilder,
   MessageFlags,
   PermissionFlagsBits,
   SlashCommandBuilder,
@@ -13,6 +12,7 @@ import {
 import type { MerraModule } from "../../core/types.js";
 import { renderGiveawayWinnerBannerPng } from "../../core/phase2-canvas.js";
 import { getReadOnlyNotice, parseDurationMs, safeSendMemberDM } from "../../core/phase2-helpers.js";
+import { buildV2Card, buildV2Update } from "../../core/v2-ui.js";
 
 let giveawayInterval: NodeJS.Timeout | null = null;
 
@@ -161,23 +161,25 @@ export const giveawaysModule: MerraModule = {
           endsAt,
         });
 
-        const embed = new EmbedBuilder()
-          .setColor(0xfbbf24)
-          .setTitle(`🎁 GIVEAWAY: ${prize}`)
-          .setDescription(
-            `${desc ? `${desc}\n\n` : ""}` +
+        const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
+          new ButtonBuilder().setCustomId(`giveaway:join:${gw.id}`).setLabel("🎉 Ikut Giveaway (0)").setStyle(ButtonStyle.Primary)
+        );
+        await interaction.reply(
+          buildV2Card({
+            accentColor: 0xfbbf24,
+            eyebrow: `${interaction.guild.name} · Fair-Play Giveaway`,
+            title: `🎁 GIVEAWAY: ${prize}`,
+            description:
+              `${desc ? `${desc}\n\n` : ""}` +
               `🏆 **Pemenang:** ${winnersCount} orang\n` +
               `⏰ **Berakhir:** <t:${Math.floor(new Date(endsAt).getTime() / 1000)}:R>\n` +
               `💎 **Bonus Booster:** ${boosterBonus}x peluang masuk undian!\n` +
               (reqRole ? `🔒 **Syarat Role:** <@&${reqRole.id}>\n` : "") +
-              `\nKlik tombol di bawah untuk ikut dalam 1 klik!`
-          )
-          .setFooter({ text: `ID: ${gw.id} · Fair-Play Giveaway` });
-
-        const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
-          new ButtonBuilder().setCustomId(`giveaway:join:${gw.id}`).setLabel("🎉 Ikut Giveaway (0)").setStyle(ButtonStyle.Primary)
+              `\nKlik tombol di bawah untuk ikut dalam 1 klik!`,
+            components: [row],
+            footer: `ID: ${gw.id} · Fair-Play Giveaway`,
+          })
         );
-        await interaction.reply({ embeds: [embed], components: [row] });
       },
     },
   ],
@@ -208,11 +210,28 @@ export const giveawaysModule: MerraModule = {
           await interaction.reply({ content: "✅ Kamu sudah terdaftar dalam giveaway ini! Semoga beruntung 🍀", flags: MessageFlags.Ephemeral });
           return;
         }
-        // Update button counter
+        // Update Components V2 container with new participant counter
         const updatedRow = new ActionRowBuilder<ButtonBuilder>().addComponents(
           new ButtonBuilder().setCustomId(`giveaway:join:${gw.id}`).setLabel(`🎉 Ikut Giveaway (${res.totalEntries})`).setStyle(ButtonStyle.Primary)
         );
-        await interaction.message.edit({ components: [updatedRow] }).catch(() => null);
+        await interaction.message
+          .edit(
+            buildV2Update({
+              accentColor: 0xfbbf24,
+              eyebrow: `${interaction.guild.name} · Fair-Play Giveaway`,
+              title: `🎁 GIVEAWAY: ${gw.prize}`,
+              description:
+                `${gw.description ? `${gw.description}\n\n` : ""}` +
+                `🏆 **Pemenang:** ${gw.winnersCount} orang\n` +
+                `⏰ **Berakhir:** <t:${Math.floor(new Date(gw.endsAt).getTime() / 1000)}:R>\n` +
+                `💎 **Bonus Booster:** ${gw.boosterBonus}x peluang masuk undian!\n` +
+                (gw.requiredRoleId ? `🔒 **Syarat Role:** <@&${gw.requiredRoleId}>\n` : "") +
+                `\nKlik tombol di bawah untuk ikut dalam 1 klik!`,
+              components: [updatedRow],
+              footer: `ID: ${gw.id} · Fair-Play Giveaway`,
+            })
+          )
+          .catch(() => null);
         await interaction.reply({
           content:
             weight > 1

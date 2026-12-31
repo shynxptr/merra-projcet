@@ -24,10 +24,13 @@ test("Phase3 Wave 3A: TempVoice CRUD, 15-button 3x5 interface & rename rate-limi
     const cfg = db.getGuildConfig("g-3a");
     assert.equal(cfg.phase3.tempvoice.emptyGraceSeconds, 15);
     const payload = buildTempVoiceInterfacePayload(cfg);
-    assert.equal(payload.components.length, 3); // 3 rows x 5 buttons = 15 buttons
-    assert.equal(payload.components[0].components.length, 5);
-    assert.equal(payload.components[1].components.length, 5);
-    assert.equal(payload.components[2].components.length, 5);
+    assert.ok((payload.flags & 32768) !== 0, "TempVoice panel must use MessageFlags.IsComponentsV2");
+    const containerJson = payload.components[0].toJSON() as { components: Array<{ type: number; components?: unknown[] }> };
+    const actionRows = containerJson.components.filter((c) => c.type === 1);
+    assert.equal(actionRows.length, 3); // 3 rows x 5 buttons = 15 buttons
+    assert.equal(actionRows[0].components?.length, 5);
+    assert.equal(actionRows[1].components?.length, 5);
+    assert.equal(actionRows[2].components?.length, 5);
 
     const rec = db.p3.upsertTempVoice({
       channelId: "vc-100",

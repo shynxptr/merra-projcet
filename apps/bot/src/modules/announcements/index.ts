@@ -2,7 +2,6 @@ import {
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
-  EmbedBuilder,
   MessageFlags,
   PermissionFlagsBits,
   SlashCommandBuilder,
@@ -10,6 +9,7 @@ import {
 } from "discord.js";
 import type { MerraModule } from "../../core/types.js";
 import { isWithinHourWindow, safeSendMemberDM } from "../../core/phase2-helpers.js";
+import { buildV2Card } from "../../core/v2-ui.js";
 
 let inboxReminderTimer: NodeJS.Timeout | null = null;
 
@@ -91,11 +91,6 @@ export const announcementsModule: MerraModule = {
         }
         const cfg = ctx.db.getGuildConfig(interaction.guild.id, interaction.guild.name);
         const pulse = cfg.phase2.announcements.pulseCheck;
-        const embed = new EmbedBuilder()
-          .setColor(0x34d399)
-          .setTitle(`🌡️ ${pulse.question}`)
-          .setDescription("Klik 1 tombol di bawah untuk memberi sinyal singkat bagaimana suasana server minggu ini — 100% anonim & cepat!");
-
         const row = new ActionRowBuilder<ButtonBuilder>();
         for (const opt of pulse.options.slice(0, 5)) {
           row.addComponents(
@@ -105,7 +100,16 @@ export const announcementsModule: MerraModule = {
               .setStyle(ButtonStyle.Secondary)
           );
         }
-        await interaction.reply({ embeds: [embed], components: [row] });
+        await interaction.reply(
+          buildV2Card({
+            accentColor: 0x34d399,
+            eyebrow: `${cfg.brand.serverName} · Community Pulse Check`,
+            title: `🌡️ ${pulse.question}`,
+            description:
+              "Klik 1 tombol di bawah untuk memberi sinyal singkat bagaimana suasana server minggu ini — 100% anonim & cepat!",
+            components: [row],
+          })
+        );
       },
     },
     {
@@ -122,17 +126,21 @@ export const announcementsModule: MerraModule = {
           return;
         }
         const ts = Math.floor(new Date(active.targetAt).getTime() / 1000);
-        const embed = new EmbedBuilder()
-          .setColor(0x7c83fd)
-          .setTitle(`⏰ ${active.title}`)
-          .setDescription(`${active.description || "Jangan sampai ketinggalan!"}\n\n🗓️ **Waktu:** <t:${ts}:F> (<t:${ts}:R>)`);
         const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
           new ButtonBuilder()
             .setCustomId(`announcements:cd_sub:${active.id}`)
             .setLabel("🔔 Ingatkan Aku (15 menit sebelum mulai)")
             .setStyle(ButtonStyle.Primary)
         );
-        await interaction.reply({ embeds: [embed], components: [row] });
+        await interaction.reply(
+          buildV2Card({
+            accentColor: cfg.brand.primaryColor,
+            eyebrow: `${cfg.brand.serverName} · Event Countdown`,
+            title: `⏰ ${active.title}`,
+            description: `${active.description || "Jangan sampai ketinggalan!"}\n\n🗓️ **Waktu:** <t:${ts}:F> (<t:${ts}:R>)`,
+            components: [row],
+          })
+        );
       },
     },
   ],

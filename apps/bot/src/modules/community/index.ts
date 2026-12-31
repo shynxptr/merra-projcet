@@ -4,7 +4,6 @@ import {
   AttachmentBuilder,
   ButtonBuilder,
   ButtonStyle,
-  EmbedBuilder,
   MessageFlags,
   SlashCommandBuilder,
   type TextChannel,
@@ -12,6 +11,7 @@ import {
 import type { MerraModule } from "../../core/types.js";
 import { renderPassportBookPng, renderVinylTrackCardPng } from "../../core/phase2-canvas.js";
 import { getReadOnlyNotice } from "../../core/phase2-helpers.js";
+import { buildV2Card } from "../../core/v2-ui.js";
 
 export const communityModule: MerraModule = {
   id: "community",
@@ -144,16 +144,19 @@ export const communityModule: MerraModule = {
             await interaction.editReply(payload);
           }
         } else {
-          const embed = new EmbedBuilder()
-            .setColor(0x7c83fd)
-            .setTitle(`🎵 ${title}`)
-            .setDescription(`**${artist}**\n${note ? `\n> "${note}"` : ""}`)
-            .setFooter({ text: `Direkomendasikan oleh ${interaction.user.username}` });
+          const cardPayload = buildV2Card({
+            accentColor: 0x7c83fd,
+            eyebrow: "Playlist Komunitas",
+            title: `🎵 ${title}`,
+            description: `**${artist}**${note ? `\n\n> "${note}"` : ""}`,
+            components: [row],
+            footer: `Direkomendasikan oleh ${interaction.user.username}`,
+          });
           if (targetCh?.isTextBased() && targetCh.id !== interaction.channelId) {
-            await targetCh.send({ embeds: [embed], components: [row] });
+            await targetCh.send(cardPayload);
             await interaction.editReply({ content: `🎵 Lagu **${title}** berhasil dikirim ke <#${targetCh.id}>!` });
           } else {
-            await interaction.editReply({ embeds: [embed], components: [row] });
+            await interaction.editReply(cardPayload);
           }
         }
       },
@@ -211,12 +214,15 @@ export const communityModule: MerraModule = {
           return;
         }
         ctx.db.p2.bumpLoreView(found.id);
-        const embed = new EmbedBuilder()
-          .setColor(0x34d399)
-          .setTitle(`📖 ${found.term}`)
-          .setDescription(found.definition)
-          .setFooter({ text: `Kontributor: ${found.authorName} · Dicari ${found.views + 1}x` });
-        await interaction.reply({ embeds: [embed] });
+        await interaction.reply(
+          buildV2Card({
+            accentColor: 0x34d399,
+            eyebrow: "Kamus Lore & Inside-Joke Server",
+            title: `📖 ${found.term}`,
+            description: found.definition,
+            footer: `Kontributor: ${found.authorName} · Dicari ${found.views + 1}x`,
+          })
+        );
       },
     },
     // /terimakasih — Papan Terima Kasih (Shoutout)
@@ -314,13 +320,16 @@ export const communityModule: MerraModule = {
             return;
           }
           const pick = list[Math.floor(Math.random() * list.length)];
-          const embed = new EmbedBuilder()
-            .setColor(0xf472b6)
-            .setTitle(`📸 Kenangan Acak · ${pick.eventTag}`)
-            .setDescription(pick.caption)
-            .setFooter({ text: `Dikirim oleh ${pick.authorName} · ${pick.createdAt.slice(0, 10)}` });
-          if (pick.imageUrl) embed.setImage(pick.imageUrl);
-          await interaction.reply({ embeds: [embed] });
+          await interaction.reply(
+            buildV2Card({
+              accentColor: 0xf472b6,
+              eyebrow: "Wall of Memories · Kenangan Acak",
+              title: `📸 ${pick.eventTag}`,
+              description: pick.caption,
+              imageUrl: pick.imageUrl || undefined,
+              footer: `Dikirim oleh ${pick.authorName} · ${pick.createdAt.slice(0, 10)}`,
+            })
+          );
           return;
         }
 

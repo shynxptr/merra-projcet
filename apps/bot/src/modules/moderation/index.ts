@@ -2,7 +2,6 @@ import {
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
-  EmbedBuilder,
   Events,
   ModalBuilder,
   PermissionFlagsBits,
@@ -24,6 +23,7 @@ import {
 import type { BotContext, MerraModule } from "../../core/types.js";
 import type { MerraDatabase } from "../../core/database.js";
 import type { ModCaseRecord } from "../../core/phase4-db.js";
+import { buildV2Card } from "../../core/v2-ui.js";
 
 function isModAllowed(member: GuildMember, cfg: ModerationConfig): boolean {
   if (
@@ -69,22 +69,6 @@ export function buildModPanelPayload(cfg: GuildConfig) {
       return `• \`${t.minPoints} Poin\` → **${t.actionLabel}** *(${resetTxt}${twoKey})*`;
     });
 
-  const embed = new EmbedBuilder()
-    .setColor(0x6366f1)
-    .setTitle(renderModTemplate(modCfg.panelTitle, { server_name: serverName }).slice(0, 256))
-    .setDescription(
-      [
-        renderModTemplate(modCfg.panelDescription, { server_name: serverName }),
-        "",
-        "📌 **Akumulasi Poin & Eskalasi Sanksi:**",
-        ...tierLines,
-      ]
-        .join("\n")
-        .slice(0, 4000)
-    )
-    .setFooter({ text: renderModTemplate(modCfg.panelFooter, { server_name: serverName }).slice(0, 200) })
-    .setTimestamp();
-
   const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
     new ButtonBuilder()
       .setCustomId("mod_btn_action")
@@ -108,7 +92,19 @@ export function buildModPanelPayload(cfg: GuildConfig) {
       .setStyle(ButtonStyle.Secondary)
   );
 
-  return { embeds: [embed], components: [row] };
+  return buildV2Card({
+    accentColor: cfg.brand.primaryColor || 0x6366f1,
+    eyebrow: `${serverName} · Moderation Desk`,
+    title: renderModTemplate(modCfg.panelTitle, { server_name: serverName }).slice(0, 256),
+    description: [
+      renderModTemplate(modCfg.panelDescription, { server_name: serverName }),
+      "",
+      "📌 **Akumulasi Poin & Eskalasi Sanksi:**",
+      ...tierLines,
+    ].join("\n"),
+    components: [row],
+    footer: renderModTemplate(modCfg.panelFooter, { server_name: serverName }),
+  });
 }
 
 export async function applyDiscordSanction(params: {
@@ -214,32 +210,15 @@ export async function postModCaseLog(params: {
         ? 0xf97316
         : 0x6366f1;
 
-  const embed = new EmbedBuilder()
-    .setColor(color)
-    .setTitle(
-      pending
-        ? `🔐 Two-Key Approval Diperlukan — Case #${record.id}`
-        : `⚖️ Mod Case #${record.id} — ${record.actionLabel}`
-    )
-    .addFields(
-      { name: "Target", value: `<@${record.targetUserId}> (\`${record.targetUsername}\`)`, inline: true },
-      { name: "Moderator", value: `<@${record.moderatorId}> (\`${record.moderatorName}\`)`, inline: true },
-      {
-        name: "Poin",
-        value: `+${record.pointsAdded} → **${record.totalPointsAfter}/${modCfg.maxPoints}**`,
-        inline: true,
-      },
-      { name: "Dasar Pasal", value: `${record.pasalLabel} (\`${record.ruleCode}\`)`, inline: false },
-      { name: "Alasan", value: record.reason.slice(0, 1000), inline: false }
-    )
-    .setTimestamp();
-
-  if (record.evidenceUrl) {
-    embed.addFields({ name: "Bukti", value: record.evidenceUrl.slice(0, 500), inline: false });
-  }
-  if (record.approverName) {
-    embed.addFields({ name: "Approver (Key #2)", value: record.approverName, inline: true });
-  }
+  const fields = [
+    { name: "Target", value: `<@${record.targetUserId}> (\`${record.targetUsername}\`)` },
+    { name: "Moderator", value: `<@${record.moderatorId}> (\`${record.moderatorName}\`)` },
+    { name: "Poin", value: `+${record.pointsAdded} → **${record.totalPointsAfter}/${modCfg.maxPoints}**` },
+    { name: "Dasar Pasal", value: `${record.pasalLabel} (\`${record.ruleCode}\`)` },
+    { name: "Alasan", value: record.reason.slice(0, 1000) },
+  ];
+  if (record.evidenceUrl) fields.push({ name: "Bukti", value: record.evidenceUrl.slice(0, 500) });
+  if (record.approverName) fields.push({ name: "Approver (Key #2)", value: record.approverName });
 
   const components: ActionRowBuilder<ButtonBuilder>[] = [];
   if (pending) {
@@ -259,10 +238,17 @@ export async function postModCaseLog(params: {
     );
   }
 
-  const sent = await (ch as TextBasedChannel & { send: Function }).send({
-    embeds: [embed],
-    components,
-  });
+  const sent = await (ch as TextBasedChannel & { send: Function }).send(
+    buildV2Card({
+      accentColor: color,
+      eyebrow: pending ? "Two-Key Approval Queue" : "Moderation Case Log",
+      title: pending
+        ? `🔐 Two-Key Approval Diperlukan — Case #${record.id}`
+        : `⚖️ Mod Case #${record.id} — ${record.actionLabel}`,
+      fields,
+      components,
+    })
+  );
   return sent?.id ?? null;
 }
 
@@ -466,34 +452,36 @@ export const moderationModule: MerraModule = {
             await interaction.reply({ content: "❌ Pasal tidak ditemukan.", ephemeral: true });
             return;
           }
-          const embed = new EmbedBuilder()
-            .setColor(0x6366f1)
-            .setTitle(`📜 ${rule.babLabel} — ${rule.pasalTitle}`)
-            .setDescription(renderModTemplate(rule.summary, { server_name: serverName }))
-            .addFields(
-              { name: "Kode", value: `\`${rule.code}\``, inline: true },
-              { name: "Opsi Poin", value: `${rule.pointsOptions.join(" / ")} Poin`, inline: true },
-              ...(rule.extraNote ? [{ name: "Tindakan Tambahan", value: rule.extraNote, inline: true }] : [])
-            )
-            .setFooter({ text: `${serverName} • Buku Peraturan Resmi` });
-          await interaction.reply({ embeds: [embed] });
+          await interaction.reply(
+            buildV2Card({
+              accentColor: cfg.brand.primaryColor || 0x6366f1,
+              eyebrow: `${serverName} · Buku Peraturan Resmi`,
+              title: `📜 ${rule.babLabel} — ${rule.pasalTitle}`,
+              description: renderModTemplate(rule.summary, { server_name: serverName }),
+              fields: [
+                { name: "Kode", value: `\`${rule.code}\`` },
+                { name: "Opsi Poin", value: `${rule.pointsOptions.join(" / ")} Poin` },
+                ...(rule.extraNote ? [{ name: "Tindakan Tambahan", value: rule.extraNote }] : []),
+              ],
+            })
+          );
           return;
         }
 
-        const embed = new EmbedBuilder()
-          .setColor(0x6366f1)
-          .setTitle(`📜 Buku Peraturan & Pasal — ${serverName}`)
-          .setDescription(
-            modCfg.babs
+        await interaction.reply(
+          buildV2Card({
+            accentColor: cfg.brand.primaryColor || 0x6366f1,
+            eyebrow: "Buku Peraturan Resmi",
+            title: `📜 Buku Peraturan & Pasal — ${serverName}`,
+            description: modCfg.babs
               .map((b) => {
                 const count = modCfg.rules.filter((r) => r.bab === b.id).length;
                 return `**${b.label}** (${count} ayat)\n${b.description}`;
               })
-              .join("\n\n")
-              .slice(0, 4000)
-          )
-          .setFooter({ text: "Gunakan /pasal cari:<kata kunci> untuk melihat detail ayat." });
-        await interaction.reply({ embeds: [embed] });
+              .join("\n\n"),
+            footer: "Gunakan /pasal cari:<kata kunci> untuk melihat detail ayat.",
+          })
+        );
       },
     },
     {
@@ -606,13 +594,15 @@ export const moderationModule: MerraModule = {
             )
           : ["✨ Bersih! Tidak ada catatan pelanggaran."];
 
-        const embed = new EmbedBuilder()
-          .setColor(activePoints >= modCfg.maxPoints ? 0xef4444 : activePoints > 0 ? 0xf59e0b : 0x10b981)
-          .setTitle(`🔍 Catatan Poin — ${target.username}`)
-          .setDescription(`**Total Poin Aktif:** \`${activePoints}/${modCfg.maxPoints} Poin\`\n\n${lines.join("\n")}`)
-          .setTimestamp();
-
-        await interaction.reply({ embeds: [embed], ephemeral: true });
+        await interaction.reply(
+          buildV2Card({
+            accentColor: activePoints >= modCfg.maxPoints ? 0xef4444 : activePoints > 0 ? 0xf59e0b : 0x10b981,
+            eyebrow: "Catatan Poin Pelanggaran",
+            title: `🔍 ${target.username}`,
+            description: `**Total Poin Aktif:** \`${activePoints}/${modCfg.maxPoints} Poin\`\n\n${lines.join("\n")}`,
+            ephemeral: true,
+          })
+        );
       },
     },
     {

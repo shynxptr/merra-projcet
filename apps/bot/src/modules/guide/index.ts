@@ -4,7 +4,6 @@ import {
   AttachmentBuilder,
   ButtonBuilder,
   ButtonStyle,
-  EmbedBuilder,
   Events,
   GatewayIntentBits,
   MessageFlags,
@@ -14,21 +13,16 @@ import {
 import type { GuildConfig, GuideTopic } from "@merra/shared";
 import { defineModule } from "../../core/types.js";
 import { getPublicSlugUrl } from "../../core/phase2-helpers.js";
+import { buildV2Card } from "../../core/v2-ui.js";
 
-function parseColor(hex: string): number {
-  return Number.parseInt(hex.replace("#", ""), 16) || 0x7c83fd;
-}
-
-function renderTopicPayload(config: GuildConfig, topic: GuideTopic, pageIdx: number, publicUrl: string) {
+function renderTopicPayload(
+  config: GuildConfig,
+  topic: GuideTopic,
+  pageIdx: number,
+  publicUrl: string,
+  ephemeral = false
+) {
   const safeIdx = Math.max(0, Math.min(pageIdx, topic.pages.length - 1));
-  const embed = new EmbedBuilder()
-    .setColor(parseColor(config.brand.primaryColor))
-    .setTitle(`${topic.emoji} ${topic.title}`)
-    .setDescription(topic.pages[safeIdx] || "—")
-    .setFooter({
-      text: `${topic.category} · Halaman ${safeIdx + 1}/${topic.pages.length} · ${config.brand.serverName}`,
-    });
-
   const navRow = new ActionRowBuilder<ButtonBuilder>();
   if (topic.pages.length > 1) {
     navRow.addComponents(
@@ -63,7 +57,15 @@ function renderTopicPayload(config: GuildConfig, topic: GuideTopic, pageIdx: num
     );
   }
 
-  return { embeds: [embed], components: [navRow] };
+  return buildV2Card({
+    accentColor: config.brand.primaryColor,
+    eyebrow: `${config.brand.serverName} · ${topic.category}`,
+    title: `${topic.emoji} ${topic.title}`,
+    description: topic.pages[safeIdx] || "—",
+    components: [navRow],
+    footer: `${topic.category} · Halaman ${safeIdx + 1}/${topic.pages.length} · ${config.brand.serverName}`,
+    ephemeral,
+  });
 }
 
 export async function renderServerCheatSheetPng(config: GuildConfig): Promise<Buffer> {
@@ -161,12 +163,6 @@ export const guideModule = defineModule({
             if (header.lastMessageId && "messages" in message.channel) {
               await message.channel.messages.delete(header.lastMessageId).catch(() => {});
             }
-            const embed = new EmbedBuilder()
-              .setColor(parseColor(cfg.brand.primaryColor))
-              .setTitle(header.title)
-              .setDescription(
-                `${header.description}${header.friendlyRuleNote ? `\n\n📌 *${header.friendlyRuleNote}*` : ""}`
-              );
             const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
               new ButtonBuilder()
                 .setCustomId(`guide:header_action:${header.actionType}:${header.id}`)
@@ -174,7 +170,17 @@ export const guideModule = defineModule({
                 .setStyle(ButtonStyle.Primary)
             );
             if ("send" in message.channel) {
-              const sent = await message.channel.send({ embeds: [embed], components: [row] }).catch(() => null);
+              const sent = await message.channel
+                .send(
+                  buildV2Card({
+                    accentColor: cfg.brand.primaryColor,
+                    eyebrow: `${cfg.brand.serverName} · Info Channel`,
+                    title: header.title,
+                    description: `${header.description}${header.friendlyRuleNote ? `\n\n📌 *${header.friendlyRuleNote}*` : ""}`,
+                    components: [row],
+                  })
+                )
+                .catch(() => null);
               if (sent) {
                 header.lastMessageId = sent.id;
                 ctx.db.saveGuildConfig(cfg);
@@ -227,13 +233,6 @@ export const guideModule = defineModule({
         if (!interaction.guild) return;
         const cfg = ctx.db.getGuildConfig(interaction.guild.id, interaction.guild.name);
         const topics = cfg.phase2.guide.topics;
-        const embed = new EmbedBuilder()
-          .setColor(parseColor(cfg.brand.primaryColor))
-          .setTitle(`🧭 Server Guide — ${cfg.brand.serverName}`)
-          .setDescription(
-            "Pilih topik panduan di bawah ini, mulai **Tour Baru di Sini**, atau lihat **Server Cheat Sheet** 1-gambar!"
-          );
-
         const rows: ActionRowBuilder<any>[] = [];
         if (topics.length > 0) {
           rows.push(
@@ -269,7 +268,17 @@ export const guideModule = defineModule({
           )
         );
 
-        await interaction.reply({ embeds: [embed], components: rows, flags: MessageFlags.Ephemeral });
+        await interaction.reply(
+          buildV2Card({
+            accentColor: cfg.brand.primaryColor,
+            eyebrow: `${cfg.brand.serverName} · Server Guide`,
+            title: `🧭 Server Guide — ${cfg.brand.serverName}`,
+            description:
+              "Pilih topik panduan di bawah ini, mulai **Tour Baru di Sini**, atau lihat **Server Cheat Sheet** 1-gambar!",
+            components: rows,
+            ephemeral: true,
+          })
+        );
       },
     },
     {
@@ -305,7 +314,7 @@ export const guideModule = defineModule({
           return;
         }
         ctx.db.p2.recordGuideEvent(interaction.guild.id, topic.id, "views");
-        await interaction.reply({ ...renderTopicPayload(cfg, topic, 0, ctx.env.publicUrl), flags: MessageFlags.Ephemeral });
+        await interaction.reply(renderTopicPayload(cfg, topic, 0, ctx.env.publicUrl, true));
       },
     },
     {
@@ -335,7 +344,7 @@ export const guideModule = defineModule({
           return;
         }
         ctx.db.p2.recordGuideEvent(interaction.guild.id, topic.id, "views");
-        await interaction.reply(renderTopicPayload(cfg, topic, 0, ctx.env.publicUrl));
+        await interaction.reply(renderTopicPayload(cfg, topic, 0, ctx.env.publicUrl, false));
       },
     },
     {
@@ -347,15 +356,23 @@ export const guideModule = defineModule({
         if (!interaction.guild) return;
         const cfg = ctx.db.getGuildConfig(interaction.guild.id, interaction.guild.name);
         const links = cfg.phase2.guide.resources;
-        const embed = new EmbedBuilder()
-          .setColor(parseColor(cfg.brand.primaryColor))
-          .setTitle(`🔗 Link & Resource Hub — ${cfg.brand.serverName}`)
-          .setDescription(
-            links.length > 0
-              ? links.map((l) => `${l.icon} **[${l.label}](${l.url.startsWith("http") ? l.url : getPublicSlugUrl(ctx.env.publicUrl, cfg, l.url)})** — ${l.description}`).join("\n")
-              : "Belum ada tautan ditambahkan di Studio."
-          );
-        await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
+        await interaction.reply(
+          buildV2Card({
+            accentColor: cfg.brand.primaryColor,
+            eyebrow: `${cfg.brand.serverName} · Resource Hub`,
+            title: `🔗 Link & Resource Hub — ${cfg.brand.serverName}`,
+            description:
+              links.length > 0
+                ? links
+                    .map(
+                      (l) =>
+                        `${l.icon} **[${l.label}](${l.url.startsWith("http") ? l.url : getPublicSlugUrl(ctx.env.publicUrl, cfg, l.url)})** — ${l.description}`
+                    )
+                    .join("\n")
+                : "Belum ada tautan ditambahkan di Studio.",
+            ephemeral: true,
+          })
+        );
       },
     },
     {
@@ -369,11 +386,7 @@ export const guideModule = defineModule({
         const goal = cfg.phase2.announcements.communityGoal;
         const countdowns = cfg.phase2.announcements.countdowns.filter((c) => c.enabled).slice(0, 3);
         const changelogs = cfg.phase2.guide.changelog.slice(0, 3);
-
-        const embed = new EmbedBuilder()
-          .setColor(parseColor(cfg.brand.primaryColor))
-          .setTitle(`📰 Ada Kabar Apa? — ${cfg.brand.serverName}`)
-          .setDescription("Ringkasan cepat hal-hal terbaru di server biar kamu selalu nyambung!");
+        const fields: Array<{ name: string; value: string }> = [];
 
         if (goal.enabled) {
           const cur =
@@ -383,11 +396,11 @@ export const guideModule = defineModule({
                 ? interaction.guild.premiumSubscriptionCount ?? 0
                 : goal.currentValue;
           const pct = Math.min(100, Math.round((cur / Math.max(1, goal.targetValue)) * 100));
-          embed.addFields({ name: `🎯 ${goal.label}`, value: `**${cur} / ${goal.targetValue}** (${pct}%)` });
+          fields.push({ name: `🎯 ${goal.label}`, value: `**${cur} / ${goal.targetValue}** (${pct}%)` });
         }
 
         if (countdowns.length > 0) {
-          embed.addFields({
+          fields.push({
             name: "⏳ Momen Mendatang",
             value: countdowns
               .map((c) => `• **${c.title}** — <t:${Math.floor(Date.parse(c.targetAt) / 1000)}:R>`)
@@ -396,7 +409,7 @@ export const guideModule = defineModule({
         }
 
         if (changelogs.length > 0) {
-          embed.addFields({
+          fields.push({
             name: "✨ Yang Baru di Server",
             value: changelogs.map((c) => `• \`${c.date}\` **${c.title}** — ${c.summary}`).join("\n"),
           });
@@ -408,7 +421,17 @@ export const guideModule = defineModule({
             .setStyle(ButtonStyle.Link)
             .setURL(getPublicSlugUrl(ctx.env.publicUrl, cfg))
         );
-        await interaction.reply({ embeds: [embed], components: [row], flags: MessageFlags.Ephemeral });
+        await interaction.reply(
+          buildV2Card({
+            accentColor: cfg.brand.primaryColor,
+            eyebrow: `${cfg.brand.serverName} · Kabar Terbaru`,
+            title: `📰 Ada Kabar Apa? — ${cfg.brand.serverName}`,
+            description: "Ringkasan cepat hal-hal terbaru di server biar kamu selalu nyambung!",
+            fields,
+            components: [row],
+            ephemeral: true,
+          })
+        );
       },
     },
   ],
@@ -422,7 +445,7 @@ export const guideModule = defineModule({
         const topic = cfg.phase2.guide.topics.find((t) => t.id === interaction.values[0]);
         if (!topic) return;
         ctx.db.p2.recordGuideEvent(interaction.guild.id, topic.id, "views");
-        await interaction.reply({ ...renderTopicPayload(cfg, topic, 0, ctx.env.publicUrl), flags: MessageFlags.Ephemeral });
+        await interaction.reply(renderTopicPayload(cfg, topic, 0, ctx.env.publicUrl, true));
       },
     },
     {
@@ -460,10 +483,7 @@ export const guideModule = defineModule({
         const cfg = ctx.db.getGuildConfig(interaction.guild.id, interaction.guild.name);
         const topic = cfg.phase2.guide.topics.find((t) => t.id === topicId);
         if (!topic) return;
-        await interaction.reply({
-          ...renderTopicPayload(cfg, topic, Number(pageStr) || 0, ctx.env.publicUrl),
-          flags: MessageFlags.Ephemeral,
-        });
+        await interaction.reply(renderTopicPayload(cfg, topic, Number(pageStr) || 0, ctx.env.publicUrl, true));
       },
     },
     {
@@ -504,15 +524,6 @@ export const guideModule = defineModule({
         if (!interaction.guild) return;
         const cfg = ctx.db.getGuildConfig(interaction.guild.id, interaction.guild.name);
         const interests = cfg.phase2.guide.tourInterests;
-        const embed = new EmbedBuilder()
-          .setColor(parseColor(cfg.brand.secondaryColor))
-          .setTitle("🌱 Baru di Sini? Checklist Santai 3 Langkah!")
-          .setDescription(
-            "Kamu bebas langsung chat kapan saja tanpa gate. Biar makin seru, coba 3 langkah ringan ini:\n\n" +
-              "1️⃣ **Pilih 1–3 minatmu di bawah** *(otomatis pasang starter role)*\n" +
-              "2️⃣ **Kenalan pakai `/intro`** *(langsung jadi Canvas Intro Card!)*\n" +
-              "3️⃣ **Ketik `/menu`** kapan saja untuk buka semua fitur self-service."
-          );
         const rows: ActionRowBuilder<any>[] = [];
         if (interests.length > 0) {
           rows.push(
@@ -528,7 +539,20 @@ export const guideModule = defineModule({
             )
           );
         }
-        await interaction.reply({ embeds: [embed], components: rows, flags: MessageFlags.Ephemeral });
+        await interaction.reply(
+          buildV2Card({
+            accentColor: cfg.brand.secondaryColor,
+            eyebrow: `${cfg.brand.serverName} · Onboarding Santai`,
+            title: "🌱 Baru di Sini? Checklist Santai 3 Langkah!",
+            description:
+              "Kamu bebas langsung chat kapan saja tanpa gate. Biar makin seru, coba 3 langkah ringan ini:\n\n" +
+              "1️⃣ **Pilih 1–3 minatmu di bawah** *(otomatis pasang starter role)*\n" +
+              "2️⃣ **Kenalan pakai `/intro`** *(langsung jadi Canvas Intro Card!)*\n" +
+              "3️⃣ **Ketik `/menu`** kapan saja untuk buka semua fitur self-service.",
+            components: rows,
+            ephemeral: true,
+          })
+        );
       },
     },
     {
