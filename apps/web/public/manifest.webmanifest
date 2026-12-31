@@ -1,0 +1,10 @@
+{
+  "name": "Project Merra — Community Portal & Studio",
+  "short_name": "Merra Portal",
+  "description": "All-in-One Discord Community Portal, Wall of Memories, Playlist & Visual Studio.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#09090b",
+  "theme_color": "#7C83FD",
+  "icons": []
+}

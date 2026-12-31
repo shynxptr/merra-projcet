@@ -1,5 +1,29 @@
 import type { MerraModule } from "../core/types.js";
 import { coreModule } from "./core/index.js";
 import { welcomeModule } from "./welcome/index.js";
+import { rolehubModule } from "./rolehub/index.js";
+import { guideModule } from "./guide/index.js";
+import { ticketsModule } from "./tickets/index.js";
+import { utilitiesModule } from "./utilities/index.js";
+import { boosterModule } from "./booster/index.js";
+import { profilesModule } from "./profiles/index.js";
+import { giveawaysModule } from "./giveaways/index.js";
+import { showcaseModule } from "./showcase/index.js";
+import { communityModule } from "./community/index.js";
+import { announcementsModule } from "./announcements/index.js";
 
-export const modules: MerraModule[] = [coreModule, welcomeModule];
+export const modules: MerraModule[] = [
+  coreModule,
+  welcomeModule,
+  rolehubModule,
+  guideModule,
+  ticketsModule,
+  utilitiesModule,
+  boosterModule,
+  profilesModule,
+  giveawaysModule,
+  showcaseModule,
+  communityModule,
+  announcementsModule,
+];
+

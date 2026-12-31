@@ -19,6 +19,15 @@ import { registerConfigRoutes } from "./routes/config.routes.js";
 import { registerAssetRoutes } from "./routes/assets.routes.js";
 import { registerPanelRoutes } from "./routes/panels.routes.js";
 import { registerOpsRoutes } from "./routes/ops.routes.js";
+import {
+  registerWave2AAdminRoutes,
+  registerWave2AMemberRoutes,
+  registerWave2APublicRoutes,
+} from "./routes/wave2a.routes.js";
+import { registerWave2BMemberRoutes } from "./routes/wave2b.routes.js";
+import { registerWave2CAdminRoutes, registerWave2CMemberRoutes } from "./routes/wave2c.routes.js";
+import { registerWave2DAdminRoutes } from "./routes/wave2d.routes.js";
+import { registerPublicSiteRoutes, resolveGuildIdBySlugOrId } from "./routes/public.routes.js";
 
 export interface WebServerHandle {
   io: SocketIOServer;
@@ -104,7 +113,21 @@ export function startWebServer(opts: {
   registerAuthAndStatusRoutes(app, deps);
   registerWebhookRoutes(app, deps);
 
-  // Authenticated modular API routes
+  // Public Visitor API (no login required)
+  const publicApi = new Hono<{ Variables: { user: SessionUser } }>();
+  registerWave2APublicRoutes(publicApi, deps);
+  registerPublicSiteRoutes(publicApi, deps);
+  app.route("/api/public", publicApi);
+
+  // Member Portal API (logged-in members, does not require admin guild access)
+  const memberApi = new Hono<{ Variables: { user: SessionUser } }>();
+  memberApi.use("*", requireAuth(env));
+  registerWave2AMemberRoutes(memberApi, deps);
+  registerWave2BMemberRoutes(memberApi, deps);
+  registerWave2CMemberRoutes(memberApi, deps);
+  app.route("/api/member", memberApi);
+
+  // Authenticated Admin Studio API routes
   const api = new Hono<{ Variables: { user: SessionUser } }>();
   api.use("*", requireAuth(env));
   api.use("/guilds/:guildId/*", requireGuildAccess(db));
@@ -112,16 +135,30 @@ export function startWebServer(opts: {
   registerAssetRoutes(api, deps);
   registerPanelRoutes(api, deps);
   registerOpsRoutes(api, deps);
+  registerWave2AAdminRoutes(api, deps);
+  registerWave2CAdminRoutes(api, deps);
+  registerWave2DAdminRoutes(api, deps);
   app.route("/api", api);
 
-  // Serve built React static bundle in production (0 MB extra server!)
+  // Serve built React static bundle in production (0 MB extra server!) + OpenGraph meta injection
   if (fs.existsSync(env.webDistDir)) {
     const staticRoot = path.relative(process.cwd(), env.webDistDir).replace(/\\/g, "/");
     app.use("/*", serveStatic({ root: staticRoot }));
     app.get("*", (c) => {
       const indexPath = path.join(env.webDistDir, "index.html");
       if (fs.existsSync(indexPath)) {
-        return c.html(fs.readFileSync(indexPath, "utf8"));
+        let html = fs.readFileSync(indexPath, "utf8");
+        const reqPath = c.req.path;
+        if (reqPath.startsWith("/s/")) {
+          const slug = reqPath.slice(3).split("/")[0];
+          const gid = resolveGuildIdBySlugOrId(deps, slug);
+          const cfg = db.getGuildConfig(gid);
+          const title = `${cfg.brand.serverName} — Community Hub`;
+          const desc = (cfg.phase2.publicSite.heroDescription || "Komunitas Discord ramah & aktif.").replace(/"/g, "&quot;");
+          const og = `<meta property="og:title" content="${title.replace(/"/g, "&quot;")}"/><meta property="og:description" content="${desc}"/><meta property="og:image" content="${env.publicUrl.replace(/\/$/, "")}/api/public/${encodeURIComponent(slug)}/widget.png"/>`;
+          html = html.replace("</head>", `${og}</head>`);
+        }
+        return c.html(html);
       }
       return c.notFound();
     });

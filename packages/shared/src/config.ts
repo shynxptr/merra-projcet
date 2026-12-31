@@ -4,6 +4,7 @@ import { CardDesignSchema, createNeutralWelcomeCard } from "./canvas.js";
 import { EmojiBindingSchema } from "./assets.js";
 import { MODULE_CATALOG } from "./modules.js";
 import { PlanTierSchema } from "./plans.js";
+import { Phase2ConfigSchema, createDefaultPhase2Config } from "./phase2.js";
 
 export const BrandConfigSchema = z.object({
   serverName: z.string().default("My Server"),
@@ -141,6 +142,7 @@ export const GuildConfigSchema = z.object({
     cooldownActive: "Please wait a moment before trying again.",
     welcomeTestSent: "Sent a live preview of your Welcome template!",
   }),
+  phase2: Phase2ConfigSchema.default(() => createDefaultPhase2Config()),
   updatedAt: z.string(),
 });
 
@@ -216,6 +218,7 @@ export function createDefaultGuildConfig(guildId: string, serverName = "My Serve
       cooldownActive: "Please wait a moment before trying again.",
       welcomeTestSent: "Sent a live preview of your Welcome template!",
     },
+    phase2: createDefaultPhase2Config(),
     updatedAt: new Date().toISOString(),
   };
 }

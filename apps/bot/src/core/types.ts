@@ -1,5 +1,6 @@
 import type {
   AnySelectMenuInteraction,
+  AutocompleteInteraction,
   ButtonInteraction,
   ChatInputCommandInteraction,
   Client,
@@ -34,6 +35,7 @@ export interface SlashCommandDefinition {
   data: AnySlashCommandBuilder;
   moduleId: string;
   execute: (interaction: ChatInputCommandInteraction, ctx: BotContext) => Promise<void>;
+  autocomplete?: (interaction: AutocompleteInteraction, ctx: BotContext) => Promise<void>;
 }
 
 export interface ComponentHandler<TInteraction> {

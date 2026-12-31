@@ -11,6 +11,8 @@ import {
   Undo2,
   Redo2,
   Zap,
+  Inbox,
+  SlidersHorizontal,
 } from "lucide-react";
 import { io } from "socket.io-client";
 import type { GuildConfig, UploadedAsset } from "@merra/shared";
@@ -39,10 +41,47 @@ const MessageBuilderTab = lazy(() =>
 const AutomationTab = lazy(() =>
   import("./pages/AutomationTab.js").then((m) => ({ default: m.AutomationTab }))
 );
+const AdminInboxTab = lazy(() =>
+  import("./pages/AdminInboxTab.js").then((m) => ({ default: m.AdminInboxTab }))
+);
+const Phase2StudioTab = lazy(() =>
+  import("./pages/Phase2StudioTab.js").then((m) => ({ default: m.Phase2StudioTab }))
+);
+const PublicSitePage = lazy(() =>
+  import("./pages/PublicSitePage.js").then((m) => ({ default: m.PublicSitePage }))
+);
+const MemberPortalPage = lazy(() =>
+  import("./pages/MemberPortalPage.js").then((m) => ({ default: m.MemberPortalPage }))
+);
 
-type TabKey = "overview" | "assets" | "cards" | "messages" | "automation";
+type TabKey = "overview" | "inbox" | "phase2" | "assets" | "cards" | "messages" | "automation";
 
 export function App() {
+  const pathname = typeof window !== "undefined" ? window.location.pathname : "/";
+  const searchParams = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : new URLSearchParams();
+
+  if (pathname.startsWith("/s/")) {
+    const slug = decodeURIComponent(pathname.slice(3).split("/")[0] || "demo-guild");
+    return (
+      <Suspense fallback={<div className="flex min-h-screen items-center justify-center bg-[#09090b] text-xs text-zinc-400">Memuat Halaman Publik...</div>}>
+        <PublicSitePage guildOrSlug={slug} />
+      </Suspense>
+    );
+  }
+
+  if (pathname.startsWith("/portal")) {
+    const gid = searchParams.get("g") || "demo-guild";
+    return (
+      <Suspense fallback={<div className="flex min-h-screen items-center justify-center bg-[#09090b] text-xs text-zinc-400">Memuat Member Portal...</div>}>
+        <MemberPortalPage guildId={gid} />
+      </Suspense>
+    );
+  }
+
+  return <AdminStudioApp />;
+}
+
+function AdminStudioApp() {
   const [status, setStatus] = useState<RuntimeStatus | null>(null);
   const [user, setUser] = useState<SessionUser | null>(null);
   const [guilds, setGuilds] = useState<GuildSummary[]>([]);
@@ -257,6 +296,8 @@ export function App() {
 
   const navItems: Array<{ key: TabKey; label: string; desc: string; icon: typeof LayoutGrid }> = [
     { key: "overview", label: "Overview & Modules", desc: "Identity, toggles & routing", icon: LayoutGrid },
+    { key: "inbox", label: "Admin Inbox & Tools", desc: "Drafts, broadcast & health", icon: Inbox },
+    { key: "phase2", label: "Member Suite (F2)", desc: "Public site, playlist & tickets", icon: SlidersHorizontal },
     { key: "assets", label: "Assets & Emojis", desc: "PNG, GIF, icons & fonts", icon: ImageIcon },
     { key: "cards", label: "Card / Banner Studio", desc: "Interactive canvas editor", icon: Palette },
     { key: "messages", label: "Components V2 Builder", desc: "Live panels & sync", icon: MessageSquareCode },
@@ -578,6 +619,27 @@ export function App() {
               discordMeta={discordMeta}
               onChange={handleConfigChange}
               onNotify={notify}
+            />
+          )}
+
+          {config && tab === "inbox" && (
+            <AdminInboxTab
+              guildId={activeGuildId}
+              config={config}
+              channels={discordMeta.channels}
+              onConfigReload={(updated) => {
+                setConfig(updated);
+                setDirty(false);
+              }}
+              onNotify={notify}
+            />
+          )}
+
+          {config && tab === "phase2" && (
+            <Phase2StudioTab
+              config={config}
+              channels={discordMeta.channels}
+              onChange={handleConfigChange}
             />
           )}
 

@@ -7,9 +7,11 @@ import {
   type GuildConfig,
   type UploadedAsset,
 } from "@merra/shared";
+import { PHASE2_MIGRATION_SQL, Phase2Store } from "./phase2-db.js";
 
 export class MerraDatabase {
   private readonly db: DatabaseSync;
+  public readonly p2: Phase2Store;
   private readonly cache = new Map<string, GuildConfig>();
 
   constructor(dataDir: string) {
@@ -19,6 +21,7 @@ export class MerraDatabase {
     this.db.exec("PRAGMA journal_mode = WAL;");
     this.db.exec("PRAGMA foreign_keys = ON;");
     this.migrate();
+    this.p2 = new Phase2Store(this.db);
   }
 
   private migrate(): void {
@@ -85,6 +88,11 @@ export class MerraDatabase {
           );
           CREATE INDEX IF NOT EXISTS idx_snapshots_guild ON config_snapshots (guild_id, created_at DESC);
         `,
+      },
+      {
+        version: 3,
+        name: "phase2_member_suite",
+        sql: PHASE2_MIGRATION_SQL,
       },
     ];
 

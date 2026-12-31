@@ -1,4 +1,7 @@
 import {
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
   Events,
   GatewayIntentBits,
   MessageFlags,
@@ -10,6 +13,15 @@ import {
 import { createNeutralWelcomeTemplate } from "@merra/shared";
 import { defineModule, type BotContext } from "../../core/types.js";
 import { buildMessagePayload } from "../../core/message-renderer.js";
+import { getPublicSlugUrl, safeSendMemberDM } from "../../core/phase2-helpers.js";
+
+const recentJoinTimestamps = new Map<string, number>();
+
+export function isRecentJoinForAntiDoublePing(guildId: string, userId: string, windowSeconds: number): boolean {
+  const ts = recentJoinTimestamps.get(`${guildId}:${userId}`);
+  if (!ts) return false;
+  return Date.now() - ts < windowSeconds * 1000;
+}
 
 function buildMemberVariables(member: GuildMember, serverName: string) {
   const now = new Date();
@@ -29,15 +41,8 @@ function buildMemberVariables(member: GuildMember, serverName: string) {
     member_count: String(member.guild.memberCount),
     boost_count: String(member.guild.premiumSubscriptionCount ?? 0),
     boost_level: String(member.guild.premiumTier),
-    date: now.toLocaleDateString("en-US", {
-      month: "long",
-      day: "numeric",
-      year: "numeric",
-    }),
-    time: now.toLocaleTimeString("en-US", {
-      hour: "numeric",
-      minute: "2-digit",
-    }),
+    date: now.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }),
+    time: now.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }),
     account_age: accountAge,
   };
 }
@@ -71,13 +76,52 @@ async function sendWelcomeForMember(
   });
 
   await channel.send(payload);
+
+  // Phase 2 Upgrades: Greet Button + Non-blocking Tour + Welcome Back Restore
+  const wu = config.phase2.guide.welcomeUpgrades;
+  const existingProfile = ctx.db.p2.db
+    .prepare("SELECT user_id, saved_roles_json FROM member_profiles WHERE guild_id = ? AND user_id = ?")
+    .get(member.guild.id, member.id) as { user_id: string; saved_roles_json: string } | undefined;
+
+  const actionRow = new ActionRowBuilder<ButtonBuilder>();
+  if (wu.greetButtonEnabled) {
+    actionRow.addComponents(
+      new ButtonBuilder()
+        .setCustomId(`welcome:greet:${member.id}`)
+        .setLabel(wu.greetButtonLabel || "👋 Sapa Member Baru")
+        .setStyle(ButtonStyle.Secondary)
+    );
+  }
+  actionRow.addComponents(
+    new ButtonBuilder()
+      .setCustomId("guide:tour:start")
+      .setLabel("🌱 Baru di Sini?")
+      .setStyle(ButtonStyle.Success)
+  );
+  if (wu.welcomeBackEnabled && existingProfile && !overrideChannel) {
+    actionRow.addComponents(
+      new ButtonBuilder()
+        .setCustomId(`welcome:restore:${member.id}`)
+        .setLabel("✨ Pulihkan Profil & Role Lamaku")
+        .setStyle(ButtonStyle.Primary)
+    );
+  }
+
+  if (actionRow.components.length > 0) {
+    const introMsg =
+      wu.welcomeBackEnabled && existingProfile && !overrideChannel
+        ? wu.welcomeBackMessage.replace(/\{user\}/g, `<@${member.id}>`)
+        : `Yuk sambut <@${member.id}>!`;
+    await channel.send({ content: introMsg, components: [actionRow] }).catch(() => {});
+  }
+
   return true;
 }
 
 export const welcomeModule = defineModule({
   id: "welcome",
   name: "Welcome & Goodbye",
-  description: "Fully customizable Components V2 & PNG/GIF Canvas welcome messages.",
+  description: "Customizable welcome cards, optional DM welcome, Greet button, Anti-Double-Ping & Welcome Back Restore.",
   intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers],
   events: [
     {
@@ -88,6 +132,8 @@ export const welcomeModule = defineModule({
         const modCfg = config.modules["welcome"];
         if (!modCfg?.enabled) return;
 
+        recentJoinTimestamps.set(`${member.guild.id}:${member.id}`, Date.now());
+
         // Optional Auto-Role on Join
         const autoRoleId = modCfg.roleIds?.autoRole;
         if (autoRoleId) {
@@ -97,6 +143,28 @@ export const welcomeModule = defineModule({
         }
 
         await sendWelcomeForMember(member, ctx);
+
+        // Optional Private Welcome DM
+        const wu = config.phase2.guide.welcomeUpgrades;
+        if (wu.dmWelcomeEnabled) {
+          const text = wu.dmWelcomeMessage
+            .replace(/\{display_name\}/g, member.displayName)
+            .replace(/\{server_name\}/g, config.brand.serverName || member.guild.name);
+          const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
+            new ButtonBuilder()
+              .setLabel("🌐 Buka Member Portal")
+              .setStyle(ButtonStyle.Link)
+              .setURL(getPublicSlugUrl(ctx.env.publicUrl, config))
+          );
+          await safeSendMemberDM({
+            ctx,
+            guildId: member.guild.id,
+            userId: member.id,
+            title: `Selamat Datang di ${config.brand.serverName || member.guild.name}!`,
+            content: text,
+            payload: { content: text, components: [row] },
+          });
+        }
       },
     },
     {
@@ -105,6 +173,19 @@ export const welcomeModule = defineModule({
       async execute(ctx, member) {
         if (member.partial) return;
         const config = ctx.db.getGuildConfig(member.guild.id, member.guild.name);
+
+        // Save self-roles for Smart Welcome Back Restore
+        const selfRoleIds = new Set<string>();
+        for (const g of config.phase2.rolehub.groups) {
+          for (const i of g.items) if (i.roleId) selfRoleIds.add(i.roleId);
+        }
+        const ownedSelfRoles = Array.from(member.roles.cache.keys()).filter((id) => selfRoleIds.has(String(id)));
+        if (ownedSelfRoles.length > 0) {
+          ctx.db.p2.db
+            .prepare("UPDATE member_profiles SET saved_roles_json = ? WHERE guild_id = ? AND user_id = ?")
+            .run(JSON.stringify(ownedSelfRoles), member.guild.id, member.id);
+        }
+
         const modCfg = config.modules["welcome"];
         if (!modCfg?.enabled) return;
 
@@ -115,10 +196,7 @@ export const welcomeModule = defineModule({
         const channel = await member.guild.channels.fetch(goodbyeChannelId).catch(() => null);
         if (!channel || !channel.isTextBased() || !("send" in channel)) return;
 
-        const variables = buildMemberVariables(
-          member,
-          config.brand.serverName || member.guild.name
-        );
+        const variables = buildMemberVariables(member, config.brand.serverName || member.guild.name);
         const avatarUrl = member.user.displayAvatarURL({ extension: "png", size: 256 });
         const payload = await buildMessagePayload({
           template: goodbyeTemplate,
@@ -129,6 +207,60 @@ export const welcomeModule = defineModule({
           getAsset: (id) => ctx.db.getAsset(id),
         });
         await channel.send(payload);
+      },
+    },
+  ],
+  buttons: [
+    {
+      customId: "welcome:greet:",
+      matchPrefix: true,
+      moduleId: "welcome",
+      async execute(interaction) {
+        const targetId = interaction.customId.slice("welcome:greet:".length);
+        if (targetId === interaction.user.id) {
+          await interaction.reply({ content: "Selamat datang ya! 🎉", flags: MessageFlags.Ephemeral });
+          return;
+        }
+        const cheers = [
+          `👋 <@${interaction.user.id}> menyapa hangat <@${targetId}> — selamat bergabung!`,
+          `✨ <@${interaction.user.id}> bilang: *"Halo <@${targetId}>, semoga betah di sini ya!"*`,
+          `🎉 <@${interaction.user.id}> melambai ramah ke <@${targetId}>!`,
+        ];
+        await interaction.reply(cheers[Math.floor(Math.random() * cheers.length)]);
+      },
+    },
+    {
+      customId: "welcome:restore:",
+      matchPrefix: true,
+      moduleId: "welcome",
+      async execute(interaction, ctx) {
+        if (!interaction.guild) return;
+        const targetId = interaction.customId.slice("welcome:restore:".length);
+        if (interaction.user.id !== targetId) {
+          await interaction.reply({ content: "Tombol ini khusus untuk member yang baru kembali.", flags: MessageFlags.Ephemeral });
+          return;
+        }
+        const cfg = ctx.db.getGuildConfig(interaction.guild.id, interaction.guild.name);
+        if (!cfg.phase2.guide.welcomeUpgrades.welcomeBackAllowRoleRestore) {
+          await interaction.reply({ content: "✨ Profil & badge lamamu sudah otomatis aktif kembali!", flags: MessageFlags.Ephemeral });
+          return;
+        }
+        const row = ctx.db.p2.db
+          .prepare("SELECT saved_roles_json FROM member_profiles WHERE guild_id = ? AND user_id = ?")
+          .get(interaction.guild.id, targetId) as { saved_roles_json: string } | undefined;
+        const savedRoles: string[] = row ? JSON.parse(row.saved_roles_json || "[]") : [];
+        const member = await interaction.guild.members.fetch(targetId);
+        let restored = 0;
+        for (const rid of savedRoles) {
+          if (interaction.guild.roles.cache.has(rid) && !member.roles.cache.has(rid)) {
+            await member.roles.add(rid).catch(() => {});
+            restored++;
+          }
+        }
+        await interaction.reply({
+          content: `✨ Selamat datang kembali! Profil, badge, dan **${restored} self-role lamamu** berhasil dipulihkan!`,
+          flags: MessageFlags.Ephemeral,
+        });
       },
     },
   ],

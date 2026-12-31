@@ -525,6 +525,14 @@ export class MerraBot {
 
   private async handleInteraction(interaction: Interaction): Promise<void> {
     try {
+      if (interaction.isAutocomplete()) {
+        const cmd = this.commands.get(interaction.commandName);
+        if (cmd?.autocomplete) {
+          await cmd.autocomplete(interaction, this.ctx);
+        }
+        return;
+      }
+
       if (interaction.isChatInputCommand()) {
         const cmd = this.commands.get(interaction.commandName);
         if (!cmd) return;
