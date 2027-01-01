@@ -13,6 +13,12 @@ import type { MerraModule } from "../../core/types.js";
 import { renderProfileCardPng } from "../../core/phase2-canvas.js";
 import { renderNowPlayingCardPng } from "../../core/phase3-canvas.js";
 import { buildV2Card } from "../../core/v2-ui.js";
+import { MerraMusicEngine } from "./engine.js";
+
+let musicEngine: MerraMusicEngine | null = null;
+export function getMusicEngine(): MerraMusicEngine | null {
+  return musicEngine;
+}
 
 export interface QueuedTrack {
   id: string;
@@ -114,6 +120,19 @@ export const musicModule: MerraModule = {
   id: "music",
   name: "Music & 24/7 Radio (100% Free)",
   description: "Music player & 24/7 radio 100% gratis (tanpa VIP), Server & Personal Prefix, Custom Profile Trigger, & Web Queue.",
+  async onInit(ctx) {
+    musicEngine = new MerraMusicEngine({
+      client: ctx.client,
+      getSession: getOrCreateMusicSession,
+      logger: ctx.logger,
+    });
+  },
+  async onShutdown() {
+    if (musicEngine) {
+      await musicEngine.destroy();
+      musicEngine = null;
+    }
+  },
   events: [
     // Dual Prefix (Personal Prefix + Server Default Prefix) & Custom Profile Trigger!
     {
@@ -179,45 +198,56 @@ export const musicModule: MerraModule = {
             await message.reply(`🎵 Ketik \`${matchedPrefix}play <judul atau link lagu>\`!`);
             return;
           }
-          const isUrl = /^https?:\/\//i.test(rest);
-          const { session, startedNow, track } = enqueueTrackInSession(
-            message.guild.id,
-            {
-              title: isUrl ? rest.slice(0, 80) : rest,
-              author: isUrl ? "Direct Link" : "Community Request",
-              url: isUrl ? rest : `https://www.youtube.com/results?search_query=${encodeURIComponent(rest)}`,
-              durationSec: 210,
-              requesterId: message.author.id,
-              requesterName: message.member?.displayName || message.author.username,
-            },
-            {
-              volume: userPrefs.defaultVolume ?? mCfg.defaultVolume,
-              radioName: userPrefs.radioName || mCfg.defaultRadioName,
-              accentColor: userPrefs.accentColor || cfg.brand.primaryColor,
-            }
-          );
-          ctx.db.p3.recordTrackPlay(message.guild.id, message.author.id, message.author.username, track.title, track.url, track.durationSec);
-          if (startedNow) {
-            const png = await renderNowPlayingCardPng({
-              title: track.title,
-              author: track.author,
-              duration: formatSec(track.durationSec),
-              requester: track.requesterName,
-              radioName: session.radioName,
-              accentColor: session.accentColor,
-              volume: session.volume,
-              loopMode: session.loopMode,
-              is247: session.is247,
+          const vc = message.member?.voice?.channel;
+          if (!vc) {
+            await message.reply("🔊 Masuk ke **Voice Channel** dulu ya sebelum memutar lagu!");
+            return;
+          }
+          const playOpts = {
+            volume: userPrefs.defaultVolume ?? mCfg.defaultVolume,
+            radioName: userPrefs.radioName || mCfg.defaultRadioName,
+            accentColor: userPrefs.accentColor || cfg.brand.primaryColor,
+          };
+          const hadCurrent = Boolean(getOrCreateMusicSession(message.guild.id, playOpts).current);
+          if (musicEngine) {
+            const res = await musicEngine.play({
+              voiceChannel: vc,
+              textChannel: message.channel.isTextBased() && !message.channel.isDMBased() ? message.channel : null,
+              member: message.member ?? undefined,
+              query: rest,
+              ...playOpts,
             });
-            await message.reply({ files: [new AttachmentBuilder(png, { name: "now-playing.png" })], components: [buildPlayerButtons()] });
-          } else {
-            await message.reply(`➕ **${track.title}** masuk antrean #${session.queue.length}!`);
+            if (!res.ok) {
+              await message.reply(`❌ Gagal memutar lagu: ${res.error}`);
+              return;
+            }
+          }
+          const session = getOrCreateMusicSession(message.guild.id, playOpts);
+          const track = session.current ?? session.queue[session.queue.length - 1];
+          if (track) {
+            ctx.db.p3.recordTrackPlay(message.guild.id, message.author.id, message.author.username, track.title, track.url, track.durationSec);
+            if (!hadCurrent && session.current) {
+              const png = await renderNowPlayingCardPng({
+                title: session.current.title,
+                author: session.current.author,
+                duration: formatSec(session.current.durationSec),
+                requester: session.current.requesterName,
+                radioName: session.radioName,
+                accentColor: session.accentColor,
+                volume: session.volume,
+                loopMode: session.loopMode,
+                is247: session.is247,
+              });
+              await message.reply({ files: [new AttachmentBuilder(png, { name: "now-playing.png" })], components: [buildPlayerButtons()] });
+            } else {
+              await message.reply(`➕ **${track.title}** masuk antrean #${session.queue.length}!`);
+            }
           }
           return;
         }
 
         if (cmd === "s" || cmd === "skip") {
-          const { next } = skipTrackInSession(message.guild.id);
+          const next = musicEngine ? await musicEngine.skip(message.guild.id) : skipTrackInSession(message.guild.id).next;
           await message.reply(next ? `⏭️ Skip! Sekarang memutar: **${next.title}**` : "⏭️ Antrean selesai.");
           return;
         }
@@ -240,17 +270,20 @@ export const musicModule: MerraModule = {
         }
 
         if (cmd === "stop") {
-          const s = getOrCreateMusicSession(message.guild.id);
-          s.current = null;
-          s.queue = [];
-          s.paused = false;
+          if (musicEngine) await musicEngine.stop(message.guild.id);
+          else {
+            const s = getOrCreateMusicSession(message.guild.id);
+            s.current = null;
+            s.queue = [];
+            s.paused = false;
+          }
           await message.reply("⏹️ Pemutar musik dihentikan & antrean dikosongkan.");
         }
       },
     },
   ],
   commands: [
-    // /play — 100% Free Music Player
+    // /play — 100% Free Music Player (Live DisTube v5 Audio Engine)
     {
       moduleId: "music",
       data: new SlashCommandBuilder()
@@ -259,37 +292,55 @@ export const musicModule: MerraModule = {
         .addStringOption((o) => o.setName("lagu").setDescription("Judul lagu atau link YouTube/Spotify/SoundCloud").setRequired(true)),
       async execute(interaction, ctx) {
         if (!interaction.guild) return;
+        const member = interaction.member as GuildMember | null;
+        const vc = member?.voice?.channel;
+        if (!vc) {
+          await interaction.reply({
+            content: "🔊 Masuk ke **Voice Channel** dulu ya sebelum memutar lagu!",
+            flags: MessageFlags.Ephemeral,
+          });
+          return;
+        }
         await interaction.deferReply();
         const query = interaction.options.getString("lagu", true).trim();
         const cfg = ctx.db.getGuildConfig(interaction.guild.id, interaction.guild.name);
         const mCfg = cfg.phase3.music;
         const userPrefs = ctx.db.p3.getMusicUserPrefs(interaction.guild.id, interaction.user.id);
-        const isUrl = /^https?:\/\//i.test(query);
+        const playOpts = {
+          volume: userPrefs.defaultVolume ?? mCfg.defaultVolume,
+          radioName: userPrefs.radioName || mCfg.defaultRadioName,
+          accentColor: userPrefs.accentColor || cfg.brand.primaryColor,
+        };
+        const hadCurrent = Boolean(getOrCreateMusicSession(interaction.guild.id, playOpts).current);
 
-        const { session, startedNow, track } = enqueueTrackInSession(
-          interaction.guild.id,
-          {
-            title: isUrl ? query.slice(0, 80) : query,
-            author: isUrl ? "Direct Link" : "Community Request",
-            url: isUrl ? query : `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`,
-            durationSec: 210,
-            requesterId: interaction.user.id,
-            requesterName: interaction.user.username,
-          },
-          {
-            volume: userPrefs.defaultVolume ?? mCfg.defaultVolume,
-            radioName: userPrefs.radioName || mCfg.defaultRadioName,
-            accentColor: userPrefs.accentColor || cfg.brand.primaryColor,
+        if (musicEngine) {
+          const res = await musicEngine.play({
+            voiceChannel: vc,
+            textChannel: interaction.channel && !interaction.channel.isDMBased() ? interaction.channel : null,
+            member: member ?? undefined,
+            query,
+            ...playOpts,
+          });
+          if (!res.ok) {
+            await interaction.editReply({ content: `❌ Gagal memutar lagu: ${res.error}` });
+            return;
           }
-        );
+        }
+
+        const session = getOrCreateMusicSession(interaction.guild.id, playOpts);
+        const track = session.current ?? session.queue[session.queue.length - 1];
+        if (!track) {
+          await interaction.editReply({ content: "❌ Lagu tidak ditemukan." });
+          return;
+        }
         ctx.db.p3.recordTrackPlay(interaction.guild.id, interaction.user.id, interaction.user.username, track.title, track.url, track.durationSec);
 
-        if (startedNow) {
+        if (!hadCurrent && session.current) {
           const png = await renderNowPlayingCardPng({
-            title: track.title,
-            author: track.author,
-            duration: formatSec(track.durationSec),
-            requester: track.requesterName,
+            title: session.current.title,
+            author: session.current.author,
+            duration: formatSec(session.current.durationSec),
+            requester: session.current.requesterName,
             radioName: session.radioName,
             accentColor: session.accentColor,
             volume: session.volume,
@@ -366,8 +417,8 @@ export const musicModule: MerraModule = {
       async execute(interaction) {
         if (!interaction.guild) return;
         const preset = interaction.options.getString("preset", true);
-        const s = getOrCreateMusicSession(interaction.guild.id);
-        s.filter = preset;
+        if (musicEngine) musicEngine.setFilter(interaction.guild.id, preset);
+        else getOrCreateMusicSession(interaction.guild.id).filter = preset;
         await interaction.reply({ content: `🎛️ Filter audio diatur ke **${preset.toUpperCase()}**!` });
       },
     },
@@ -477,18 +528,23 @@ export const musicModule: MerraModule = {
         const action = interaction.customId.split(":")[2];
         const s = getOrCreateMusicSession(interaction.guild.id);
         if (action === "toggle") {
-          s.paused = !s.paused;
-          await interaction.reply({ content: s.paused ? "⏸️ Dijeda." : "▶️ Dilanjutkan!", flags: MessageFlags.Ephemeral });
+          const paused = musicEngine ? musicEngine.togglePause(interaction.guild.id) : (s.paused = !s.paused);
+          await interaction.reply({ content: paused ? "⏸️ Dijeda." : "▶️ Dilanjutkan!", flags: MessageFlags.Ephemeral });
         } else if (action === "skip") {
-          const { next } = skipTrackInSession(interaction.guild.id);
+          const next = musicEngine ? await musicEngine.skip(interaction.guild.id) : skipTrackInSession(interaction.guild.id).next;
           await interaction.reply({ content: next ? `⏭️ Skip ke **${next.title}**!` : "⏭️ Antrean selesai.", flags: MessageFlags.Ephemeral });
         } else if (action === "loop") {
-          s.loopMode = s.loopMode === "off" ? "track" : s.loopMode === "track" ? "queue" : "off";
-          await interaction.reply({ content: `🔁 Loop mode: **${s.loopMode.toUpperCase()}**`, flags: MessageFlags.Ephemeral });
+          const mode = musicEngine
+            ? musicEngine.cycleLoop(interaction.guild.id)
+            : (s.loopMode = s.loopMode === "off" ? "track" : s.loopMode === "track" ? "queue" : "off");
+          await interaction.reply({ content: `🔁 Loop mode: **${mode.toUpperCase()}**`, flags: MessageFlags.Ephemeral });
         } else if (action === "shuffle") {
-          for (let i = s.queue.length - 1; i > 0; i--) {
-            const j = Math.floor(Math.random() * (i + 1));
-            [s.queue[i], s.queue[j]] = [s.queue[j], s.queue[i]];
+          if (musicEngine) await musicEngine.shuffle(interaction.guild.id);
+          else {
+            for (let i = s.queue.length - 1; i > 0; i--) {
+              const j = Math.floor(Math.random() * (i + 1));
+              [s.queue[i], s.queue[j]] = [s.queue[j], s.queue[i]];
+            }
           }
           await interaction.reply({ content: "🔀 Antrean diacak!", flags: MessageFlags.Ephemeral });
         } else if (action === "fav" && s.current) {

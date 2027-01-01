@@ -1,14 +1,19 @@
 import { Hono } from "hono";
 import type { SessionUser } from "../auth.js";
 import type { RouteDeps } from "./types.js";
-import { enqueueTrackInSession, getOrCreateMusicSession, skipTrackInSession } from "../../modules/music/index.js";
+import {
+  enqueueTrackInSession,
+  getMusicEngine,
+  getOrCreateMusicSession,
+  skipTrackInSession,
+} from "../../modules/music/index.js";
 import { renderNowPlayingCardPng } from "../../core/phase3-canvas.js";
 
 export function registerWave3CMemberRoutes(
   memberApi: Hono<{ Variables: { user: SessionUser } }>,
   deps: RouteDeps
 ): void {
-  const { db } = deps;
+  const { db, bot } = deps;
 
   // Full Music State + Free User Personal Prefs (Personal Prefix, Trigger, Radio Name, Volume, Accent, Banner)
   memberApi.get("/:guildId/music/state", (c) => {
@@ -55,7 +60,7 @@ export function registerWave3CMemberRoutes(
     return c.json({ ok: true, prefs });
   });
 
-  // Web Queue Remote Control
+  // Web Queue Remote Control (wired to live DisTube v5 Audio Engine)
   memberApi.post("/:guildId/music/control", async (c) => {
     const guildId = c.req.param("guildId");
     const user = c.get("user");
@@ -68,10 +73,37 @@ export function registerWave3CMemberRoutes(
       radioName: prefs.radioName || cfg.phase3.music.defaultRadioName,
       accentColor: prefs.accentColor || cfg.brand.primaryColor,
     });
+    const engine = getMusicEngine();
 
     if (action === "enqueue") {
       const query = String(body.query || "").trim();
       if (!query) return c.json({ error: "Judul atau link lagu wajib diisi." }, 400);
+      const guild = bot.client.guilds.cache.get(guildId);
+      const member = guild ? await guild.members.fetch(user.id).catch(() => null) : null;
+      const vc =
+        member?.voice?.channel ??
+        (guild && session.voiceChannelId
+          ? ((await guild.channels.fetch(session.voiceChannelId).catch(() => null)) as any)
+          : null);
+
+      if (engine && vc?.isVoiceBased?.()) {
+        const played = await engine.play({
+          voiceChannel: vc,
+          member: member ?? undefined,
+          query,
+          volume: prefs.defaultVolume ?? cfg.phase3.music.defaultVolume,
+          radioName: prefs.radioName || cfg.phase3.music.defaultRadioName,
+          accentColor: prefs.accentColor || cfg.brand.primaryColor,
+        });
+        if (!played.ok) return c.json({ error: played.error || "Gagal memutar lagu." }, 400);
+        const track = session.current ?? session.queue[session.queue.length - 1];
+        if (track) {
+          db.p3.recordTrackPlay(guildId, user.id, user.username, track.title, track.url, track.durationSec);
+        }
+        return c.json({ ok: true, session });
+      }
+
+      // Offline / Demo fallback
       const isUrl = /^https?:\/\//i.test(query);
       const res = enqueueTrackInSession(
         guildId,
@@ -92,18 +124,31 @@ export function registerWave3CMemberRoutes(
       db.p3.recordTrackPlay(guildId, user.id, user.username, res.track.title, res.track.url, res.track.durationSec);
       return c.json({ ok: true, session: res.session });
     }
-    if (action === "toggle") session.paused = !session.paused;
-    else if (action === "skip") skipTrackInSession(guildId);
-    else if (action === "stop") {
-      session.current = null;
-      session.queue = [];
-      session.paused = false;
+    if (action === "toggle") {
+      if (engine) engine.togglePause(guildId);
+      else session.paused = !session.paused;
+    } else if (action === "skip") {
+      if (engine) await engine.skip(guildId);
+      else skipTrackInSession(guildId);
+    } else if (action === "stop") {
+      if (engine) await engine.stop(guildId);
+      else {
+        session.current = null;
+        session.queue = [];
+        session.paused = false;
+      }
     } else if (action === "loop") {
-      session.loopMode = session.loopMode === "off" ? "track" : session.loopMode === "track" ? "queue" : "off";
+      if (engine) engine.cycleLoop(guildId);
+      else session.loopMode = session.loopMode === "off" ? "track" : session.loopMode === "track" ? "queue" : "off";
     } else if (action === "247") {
       session.is247 = !session.is247;
     } else if (action === "volume") {
-      session.volume = Math.min(150, Math.max(1, Number(body.volume) || 80));
+      if (engine) engine.setVolume(guildId, Number(body.volume) || 80);
+      else session.volume = Math.min(150, Math.max(1, Number(body.volume) || 80));
+    } else if (action === "filter") {
+      const f = String(body.filter || "off");
+      if (engine) engine.setFilter(guildId, f);
+      else session.filter = f;
     }
 
     return c.json({ ok: true, session });
