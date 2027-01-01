@@ -15,6 +15,10 @@ import { tempvoiceModule } from "./tempvoice/index.js";
 import { levelingModule } from "./leveling/index.js";
 import { musicModule } from "./music/index.js";
 import { moderationModule } from "./moderation/index.js";
+import { stafftrackModule } from "./stafftrack/index.js";
+import { recruitmentModule } from "./recruitment/index.js";
+import { partnershipModule } from "./partnership/index.js";
+import { invitesModule } from "./invites/index.js";
 
 export const modules: MerraModule[] = [
   coreModule,
@@ -33,5 +37,9 @@ export const modules: MerraModule[] = [
   levelingModule,
   musicModule,
   moderationModule,
+  stafftrackModule,
+  recruitmentModule,
+  partnershipModule,
+  invitesModule,
 ];
 

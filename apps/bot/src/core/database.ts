@@ -10,12 +10,14 @@ import {
 import { PHASE2_MIGRATION_SQL, Phase2Store } from "./phase2-db.js";
 import { PHASE3_MIGRATION_SQL, Phase3Store } from "./phase3-db.js";
 import { PHASE4_MIGRATION_SQL, Phase4Store } from "./phase4-db.js";
+import { PHASE4_OPS_MIGRATION_SQL, Phase4OpsStore } from "./phase4-ops-db.js";
 
 export class MerraDatabase {
   private readonly db: DatabaseSync;
   public readonly p2: Phase2Store;
   public readonly p3: Phase3Store;
   public readonly p4: Phase4Store;
+  public readonly p4ops: Phase4OpsStore;
   private readonly cache = new Map<string, GuildConfig>();
 
   constructor(dataDir: string) {
@@ -28,6 +30,7 @@ export class MerraDatabase {
     this.p2 = new Phase2Store(this.db);
     this.p3 = new Phase3Store(this.db);
     this.p4 = new Phase4Store(this.db);
+    this.p4ops = new Phase4OpsStore(this.db);
   }
 
   private migrate(): void {
@@ -109,6 +112,11 @@ export class MerraDatabase {
         version: 5,
         name: "phase4_moderation_cases",
         sql: PHASE4_MIGRATION_SQL,
+      },
+      {
+        version: 6,
+        name: "phase4_ops_suite",
+        sql: PHASE4_OPS_MIGRATION_SQL,
       },
     ];
 

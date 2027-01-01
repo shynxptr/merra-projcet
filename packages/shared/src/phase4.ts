@@ -617,8 +617,163 @@ export const ModerationConfigSchema = z.object({
 });
 export type ModerationConfig = z.infer<typeof ModerationConfigSchema>;
 
+// ===================== WAVE 4B: STAFF ATTENDANCE, DUTY & OPS =====================
+export const StaffDivisionSchema = z.object({
+  id: z.string().min(1).max(32),
+  name: z.string().min(1).max(60),
+  roleId: z.string().default(""),
+  dailyChatTarget: z.number().int().min(0).max(500).default(0), // 0 = no mandatory target
+});
+export type StaffDivision = z.infer<typeof StaffDivisionSchema>;
+
+export const StaffTrackerConfigSchema = z.object({
+  enabled: z.boolean().default(true),
+  staffRoleIds: z.array(z.string()).default([]),
+  dutyRoleId: z.string().default(""),
+  loaRoleId: z.string().default(""),
+  trialRoleId: z.string().default(""),
+  generalChannelIds: z.array(z.string()).default([]),
+  logChannelId: z.string().default(""),
+  crossServerLogChannelId: z.string().default(""),
+  curhatOwnerChannelId: z.string().default(""),
+  defaultDailyChatTarget: z.number().int().min(0).max(500).default(0), // 0 = opsional / tanpa target
+  minWords: z.number().int().min(1).max(20).default(4),
+  antiMonologCooldownSec: z.number().int().min(0).max(120).default(5),
+  antiMonologMaxStreak: z.number().int().min(1).max(20).default(3),
+  ghostingAlertDays: z.number().int().min(1).max(60).default(5),
+  showPublicOrgChart: z.boolean().default(false),
+  divisions: z.array(StaffDivisionSchema).default(() => [
+    { id: "mod", name: "Moderator", roleId: "", dailyChatTarget: 0 },
+    { id: "humas", name: "Humas & PR", roleId: "", dailyChatTarget: 0 },
+    { id: "event", name: "Event & Kreatif", roleId: "", dailyChatTarget: 0 },
+  ]),
+});
+export type StaffTrackerConfig = z.infer<typeof StaffTrackerConfigSchema>;
+
+// ===================== WAVE 4C: OPEN RECRUITMENT (OPREC) =====================
+export const RecruitmentDivisionSchema = z.object({
+  id: z.string().min(1).max(32),
+  name: z.string().min(1).max(60),
+  emoji: z.string().default("✨"),
+  description: z.string().max(240).default(""),
+  isOpen: z.boolean().default(true),
+  roleId: z.string().default(""),
+  minAccountAgeDays: z.number().int().min(0).max(3650).default(14),
+  minServerLevel: z.number().int().min(0).max(200).default(0),
+  questions: z.array(z.string().min(1).max(120)).min(1).max(5).default([
+    "Kenapa kamu tertarik bergabung di divisi ini?",
+    "Seberapa sering kamu aktif online di Discord tiap minggu?",
+    "Ceritakan pengalamanmu di komunitas / organisasi (jika ada).",
+  ]),
+});
+export type RecruitmentDivision = z.infer<typeof RecruitmentDivisionSchema>;
+
+export const RecruitmentConfigSchema = z.object({
+  enabled: z.boolean().default(true),
+  panelTitle: z.string().default("🌟 Open Recruitment Staff — {server_name}"),
+  panelDescription: z
+    .string()
+    .default(
+      "Tertarik ikut membangun dan merangkul komunitas **{server_name}**? Pilih divisi yang sedang dibuka di bawah ini untuk langsung mendaftar!"
+    ),
+  reviewChannelId: z.string().default(""),
+  interviewCategoryId: z.string().default(""),
+  reviewerRoleIds: z.array(z.string()).default([]),
+  trialRoleId: z.string().default(""),
+  trialDays: z.number().int().min(3).max(90).default(14),
+  dmAcceptedTemplate: z
+    .string()
+    .default(
+      "🎉 Selamat {user}! Lamaranmu untuk divisi **{division}** di **{server_name}** telah **DITERIMA** (Masa Trial {trial_days} hari). Silakan baca SOP & Pasal Bab V di channel internal staff!"
+    ),
+  dmRejectedTemplate: z
+    .string()
+    .default(
+      "Halo {user}, terima kasih banyak sudah melamar untuk divisi **{division}** di **{server_name}**. Untuk periode kali ini belum bisa kami loloskan, namun tetap semangat dan kamu bisa mencoba lagi di kesempatan berikutnya!"
+    ),
+  divisions: z.array(RecruitmentDivisionSchema).default(() => [
+    {
+      id: "mod",
+      name: "Moderator",
+      emoji: "🛡️",
+      description: "Menjaga kenyamanan chat/VC dan menegakkan buku pasal dengan ramah.",
+      isOpen: true,
+      roleId: "",
+      minAccountAgeDays: 14,
+      minServerLevel: 0,
+      questions: [
+        "Kenapa kamu ingin menjadi Moderator di server ini?",
+        "Bagaimana caramu menangani member yang terpancing emosi di chat?",
+        "Jam berapa saja kamu biasanya aktif online?",
+      ],
+    },
+    {
+      id: "humas",
+      name: "Humas & Partnership",
+      emoji: "🤝",
+      description: "Menjalin relasi partner server, kolaborasi, & menerima aspirasi member.",
+      isOpen: true,
+      roleId: "",
+      minAccountAgeDays: 7,
+      minServerLevel: 0,
+      questions: [
+        "Apa pengalamanmu dalam komunikasi/partnership komunitas?",
+        "Bagaimana caramu memperkenalkan server kita ke server lain?",
+        "Seberapa aktif kamu tiap minggu?",
+      ],
+    },
+  ]),
+});
+export type RecruitmentConfig = z.infer<typeof RecruitmentConfigSchema>;
+
+// ===================== WAVE 4D: HUMAS, PARTNERSHIP & ANON ASPIRASI =====================
+export const PartnershipConfigSchema = z.object({
+  enabled: z.boolean().default(true),
+  partnerChannelId: z.string().default(""),
+  reviewChannelId: z.string().default(""),
+  humasRoleIds: z.array(z.string()).default([]),
+  autoCheckInviteHours: z.number().int().min(1).max(168).default(24),
+  antiHitAndRunAlert: z.boolean().default(true),
+  anonAspirationEnabled: z.boolean().default(true),
+  anonLogChannelId: z.string().default(""),
+  partnerPostFooter: z.string().default("Partnership Resmi · {server_name}"),
+});
+export type PartnershipConfig = z.infer<typeof PartnershipConfigSchema>;
+
+// ===================== WAVE 4E: INVITE TRACKER & CAMPAIGN GROWTH =====================
+export const InviteMilestoneSchema = z.object({
+  invites: z.number().int().min(1).max(10000),
+  roleId: z.string().default(""),
+  levelPoints: z.number().int().min(0).max(500).default(0),
+  label: z.string().default("Reward Invite"),
+});
+export type InviteMilestone = z.infer<typeof InviteMilestoneSchema>;
+
+export const InviteCampaignSchema = z.object({
+  code: z.string().min(1).max(32),
+  label: z.string().min(1).max(60),
+  source: z.string().default("Social"),
+});
+export type InviteCampaign = z.infer<typeof InviteCampaignSchema>;
+
+export const InviteTrackerConfigSchema = z.object({
+  enabled: z.boolean().default(true),
+  logChannelId: z.string().default(""),
+  fakeAccountAgeDays: z.number().int().min(0).max(365).default(7),
+  milestones: z.array(InviteMilestoneSchema).default(() => [
+    { invites: 5, roleId: "", levelPoints: 2, label: "Teman Ramah (5 Invites)" },
+    { invites: 15, roleId: "", levelPoints: 5, label: "Duta Komunitas (15 Invites)" },
+  ]),
+  campaigns: z.array(InviteCampaignSchema).default([]),
+});
+export type InviteTrackerConfig = z.infer<typeof InviteTrackerConfigSchema>;
+
 export const Phase4ConfigSchema = z.object({
   moderation: ModerationConfigSchema.default(() => ModerationConfigSchema.parse({})),
+  stafftrack: StaffTrackerConfigSchema.default(() => StaffTrackerConfigSchema.parse({})),
+  recruitment: RecruitmentConfigSchema.default(() => RecruitmentConfigSchema.parse({})),
+  partnership: PartnershipConfigSchema.default(() => PartnershipConfigSchema.parse({})),
+  invites: InviteTrackerConfigSchema.default(() => InviteTrackerConfigSchema.parse({})),
 });
 export type Phase4Config = z.infer<typeof Phase4ConfigSchema>;
 

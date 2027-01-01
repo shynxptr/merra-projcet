@@ -14,6 +14,7 @@ import {
   Inbox,
   SlidersHorizontal,
   Scale,
+  Users,
 } from "lucide-react";
 import { io } from "socket.io-client";
 import type { GuildConfig, UploadedAsset } from "@merra/shared";
@@ -51,6 +52,9 @@ const Phase2StudioTab = lazy(() =>
 const ModerationTab = lazy(() =>
   import("./pages/ModerationTab.js").then((m) => ({ default: m.ModerationTab }))
 );
+const StaffOpsTab = lazy(() =>
+  import("./pages/StaffOpsTab.js").then((m) => ({ default: m.StaffOpsTab }))
+);
 const PublicSitePage = lazy(() =>
   import("./pages/PublicSitePage.js").then((m) => ({ default: m.PublicSitePage }))
 );
@@ -63,6 +67,7 @@ type TabKey =
   | "inbox"
   | "phase2"
   | "moderation"
+  | "staffops"
   | "assets"
   | "cards"
   | "messages"
@@ -311,6 +316,7 @@ function AdminStudioApp() {
     { key: "inbox", label: "Admin Inbox & Tools", desc: "Drafts, broadcast & health", icon: Inbox },
     { key: "phase2", label: "Member Suite (F2–F3)", desc: "Public site, voice, level & music", icon: SlidersHorizontal },
     { key: "moderation", label: "Moderation & Pasal", desc: "Buku pasal, poin & Two-Key", icon: Scale },
+    { key: "staffops", label: "Staff, Oprec & Humas", desc: "KPI, oprec, partner & invites", icon: Users },
     { key: "assets", label: "Assets & Emojis", desc: "PNG, GIF, icons & fonts", icon: ImageIcon },
     { key: "cards", label: "Card / Banner Studio", desc: "Interactive canvas editor", icon: Palette },
     { key: "messages", label: "Components V2 Builder", desc: "Live panels & sync", icon: MessageSquareCode },
@@ -666,6 +672,16 @@ function AdminStudioApp() {
                 setConfig(updated);
                 setDirty(false);
               }}
+              onNotify={notify}
+            />
+          )}
+
+          {config && tab === "staffops" && (
+            <StaffOpsTab
+              guildId={activeGuildId}
+              config={config}
+              discordMeta={discordMeta}
+              onChange={handleConfigChange}
               onNotify={notify}
             />
           )}

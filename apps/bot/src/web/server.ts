@@ -32,6 +32,7 @@ import { registerWave3AAdminRoutes, registerWave3AMemberRoutes } from "./routes/
 import { registerWave3BMemberRoutes, registerWave3BPublicRoutes } from "./routes/wave3b.routes.js";
 import { registerWave3CMemberRoutes } from "./routes/wave3c.routes.js";
 import { registerWave4AAdminRoutes, registerWave4APublicRoutes } from "./routes/wave4a.routes.js";
+import { registerWave4OpsAdminRoutes } from "./routes/wave4ops.routes.js";
 
 export interface WebServerHandle {
   io: SocketIOServer;
@@ -149,6 +150,7 @@ export function startWebServer(opts: {
   registerWave2DAdminRoutes(api, deps);
   registerWave3AAdminRoutes(api, deps);
   registerWave4AAdminRoutes(api, deps);
+  registerWave4OpsAdminRoutes(api, deps);
   app.route("/api", api);
 
   // Serve built React static bundle in production (0 MB extra server!) + OpenGraph meta injection

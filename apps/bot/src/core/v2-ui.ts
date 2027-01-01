@@ -1,13 +1,16 @@
 import {
   ActionRowBuilder,
   AttachmentBuilder,
+  ButtonBuilder,
   ContainerBuilder,
   MediaGalleryBuilder,
   MediaGalleryItemBuilder,
   MessageFlags,
+  SectionBuilder,
   SeparatorBuilder,
   SeparatorSpacingSize,
   TextDisplayBuilder,
+  ThumbnailBuilder,
   type MessageActionRowComponentBuilder,
 } from "discord.js";
 
@@ -17,11 +20,21 @@ export interface V2Field {
   inline?: boolean;
 }
 
+export interface V2SectionRow {
+  text: string;
+  button?: ButtonBuilder;
+  thumbnailUrl?: string;
+}
+
 export interface V2CardOptions {
   accentColor?: number | string;
   eyebrow?: string;
   title?: string;
   description?: string;
+  /** Optional thumbnail on the right of the header (renders a modern 2-column SectionBuilder) */
+  thumbnailUrl?: string;
+  /** Optional inline sections with text on left + Button or Thumbnail accessory on right */
+  sections?: V2SectionRow[];
   fields?: V2Field[];
   imageUrl?: string;
   footer?: string;
@@ -43,9 +56,8 @@ export function parseAccentColor(color?: number | string, fallback = 0x7c83fd): 
 
 /**
  * Builds a sleek, modern Discord Components V2 Container payload.
- * Never emits legacy `embeds` or top-level `content`; all text, fields,
- * media galleries, separators, and interactive rows live inside a unified
- * accent-colored ContainerBuilder with `MessageFlags.IsComponentsV2`.
+ * Supports 2-column SectionBuilder (Thumbnail or Inline Accessory Button),
+ * MediaGalleryBuilder, SeparatorBuilder, and unified ActionRows inside ContainerBuilder.
  */
 export function buildV2Card(opts: V2CardOptions): {
   flags: number;
@@ -57,21 +69,61 @@ export function buildV2Card(opts: V2CardOptions): {
   const headerLines: string[] = [];
   if (opts.eyebrow) headerLines.push(`-# ${opts.eyebrow}`);
   if (opts.title) headerLines.push(`## ${opts.title}`);
-  if (headerLines.length > 0) {
-    container.addTextDisplayComponents(
-      new TextDisplayBuilder().setContent(headerLines.join("\n").slice(0, 3900))
-    );
-  }
 
-  if (opts.description) {
+  if (opts.thumbnailUrl && (headerLines.length > 0 || opts.description)) {
+    const sec = new SectionBuilder().setThumbnailAccessory(
+      new ThumbnailBuilder().setURL(opts.thumbnailUrl)
+    );
     if (headerLines.length > 0) {
-      container.addSeparatorComponents(
-        new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small)
+      sec.addTextDisplayComponents(
+        new TextDisplayBuilder().setContent(headerLines.join("\n").slice(0, 3900))
       );
     }
-    container.addTextDisplayComponents(
-      new TextDisplayBuilder().setContent(opts.description.slice(0, 3900))
+    if (opts.description) {
+      sec.addTextDisplayComponents(
+        new TextDisplayBuilder().setContent(opts.description.slice(0, 3900))
+      );
+    }
+    container.addSectionComponents(sec);
+  } else {
+    if (headerLines.length > 0) {
+      container.addTextDisplayComponents(
+        new TextDisplayBuilder().setContent(headerLines.join("\n").slice(0, 3900))
+      );
+    }
+    if (opts.description) {
+      if (headerLines.length > 0) {
+        container.addSeparatorComponents(
+          new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small)
+        );
+      }
+      container.addTextDisplayComponents(
+        new TextDisplayBuilder().setContent(opts.description.slice(0, 3900))
+      );
+    }
+  }
+
+  if (opts.sections && opts.sections.length > 0) {
+    container.addSeparatorComponents(
+      new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small)
     );
+    for (const s of opts.sections) {
+      if (s.button) {
+        const sec = new SectionBuilder()
+          .addTextDisplayComponents(new TextDisplayBuilder().setContent(s.text.slice(0, 3900)))
+          .setButtonAccessory(s.button);
+        container.addSectionComponents(sec);
+      } else if (s.thumbnailUrl) {
+        const sec = new SectionBuilder()
+          .addTextDisplayComponents(new TextDisplayBuilder().setContent(s.text.slice(0, 3900)))
+          .setThumbnailAccessory(new ThumbnailBuilder().setURL(s.thumbnailUrl));
+        container.addSectionComponents(sec);
+      } else {
+        container.addTextDisplayComponents(
+          new TextDisplayBuilder().setContent(s.text.slice(0, 3900))
+        );
+      }
+    }
   }
 
   if (opts.fields && opts.fields.length > 0) {
@@ -115,7 +167,7 @@ export function buildV2Card(opts: V2CardOptions): {
     : { flags, components: [container] };
 }
 
-/** Same unified Components V2 container without `flags`, for `interaction.update()`. */
+/** Same unified Components V2 container without `flags`, for `interaction.update()` / `message.edit()`. */
 export function buildV2Update(opts: Omit<V2CardOptions, "ephemeral">): {
   components: [ContainerBuilder];
   files?: AttachmentBuilder[];
