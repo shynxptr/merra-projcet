@@ -469,9 +469,12 @@ export function MemberPortalPage({ guildId }: { guildId: string }) {
               <div className="flex flex-wrap gap-2">
                 {(
                   [
+                    ["previous", "⏮️ Prev"],
                     ["toggle", "⏯️ Play/Pause"],
                     ["skip", "⏭️ Skip"],
+                    ["shuffle", "🔀 Shuffle"],
                     ["loop", `🔁 Loop (${musicState?.session?.loopMode || "off"})`],
+                    ["autoplay", `✨ Autoplay (${musicState?.session?.autoplay ? "ON" : "OFF"})`],
                     ["247", `♾️ 24/7 (${musicState?.session?.is247 ? "ON" : "OFF"})`],
                     ["stop", "⏹️ Stop"],
                   ] as const
@@ -493,6 +496,33 @@ export function MemberPortalPage({ guildId }: { guildId: string }) {
                     {lbl}
                   </button>
                 ))}
+                <button
+                  onClick={async () => {
+                    await fetch(`/api/member/${guildId}/music/control`, {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      credentials: "include",
+                      body: JSON.stringify({ action: "sleep", minutes: 30 }),
+                    });
+                    notify("🌙 Sleep Timer disetel 30 menit!");
+                  }}
+                  className="rounded-xl border border-indigo-400/20 bg-indigo-500/10 px-3 py-1.5 text-xs text-indigo-200 hover:bg-indigo-500/20"
+                >
+                  🌙 Sleep 30m
+                </button>
+                <button
+                  onClick={async () => {
+                    const res = await fetch(`/api/member/${guildId}/music/lyrics`, { credentials: "include" }).then((r) => r.json());
+                    if (res.ok && res.lyrics) {
+                      notify(`📝 ${res.lyrics.title} — ${res.lyrics.artist}\n${String(res.lyrics.lyrics).slice(0, 140)}...`);
+                    } else {
+                      notify(res.error || "Lirik tidak ditemukan.");
+                    }
+                  }}
+                  className="rounded-xl border border-sky-400/20 bg-sky-500/10 px-3 py-1.5 text-xs text-sky-200 hover:bg-sky-500/20"
+                >
+                  📝 Lirik
+                </button>
               </div>
             </div>
 

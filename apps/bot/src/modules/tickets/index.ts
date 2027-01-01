@@ -524,6 +524,23 @@ export const ticketsModule = defineModule({
         const now = new Date().toISOString();
         ctx.db.p2.updateTicket(ticketId, { status: "closed", closedAt: now });
 
+        // Auto-link Staff KPI: credit the claiming staff (or closing staff if not the ticket owner)
+        try {
+          const handlerId = ticket.claimedById || (interaction.user.id !== ticket.ownerId ? interaction.user.id : null);
+          const handlerName = ticket.claimedByName || interaction.user.username;
+          if (handlerId) {
+            ctx.db.p4ops.upsertStaffProfile({
+              guildId: interaction.guild.id,
+              userId: handlerId,
+              username: handlerName,
+              lastActiveAt: now,
+            });
+            ctx.db.p4ops.bumpStaffDaily(interaction.guild.id, handlerId, { present: true, ticketsHandled: 1 });
+          }
+        } catch {
+          // non-fatal KPI link
+        }
+
         const duration = formatDurationShort(Date.parse(now) - Date.parse(ticket.createdAt));
         const cat = cfg.phase2.tickets.categories.find((c) => c.id === ticket.categoryId);
         const transcriptUrl = `${getPublicSlugUrl(ctx.env.publicUrl, cfg)}/transcript/${ticket.id}`;

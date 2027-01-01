@@ -75,6 +75,9 @@ export class MerraBot {
       GatewayIntentBits.GuildMembers,
       GatewayIntentBits.GuildMessages,
       GatewayIntentBits.MessageContent,
+      GatewayIntentBits.GuildVoiceStates,
+      GatewayIntentBits.GuildPresences,
+      GatewayIntentBits.GuildInvites,
     ]);
     for (const mod of opts.modules) {
       for (const intent of mod.intents ?? []) {

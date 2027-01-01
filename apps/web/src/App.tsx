@@ -15,6 +15,7 @@ import {
   SlidersHorizontal,
   Scale,
   Users,
+  Radio,
 } from "lucide-react";
 import { io } from "socket.io-client";
 import type { GuildConfig, UploadedAsset } from "@merra/shared";
@@ -49,6 +50,9 @@ const AdminInboxTab = lazy(() =>
 const Phase2StudioTab = lazy(() =>
   import("./pages/Phase2StudioTab.js").then((m) => ({ default: m.Phase2StudioTab }))
 );
+const Phase3StudioTab = lazy(() =>
+  import("./pages/Phase3StudioTab.js").then((m) => ({ default: m.Phase3StudioTab }))
+);
 const ModerationTab = lazy(() =>
   import("./pages/ModerationTab.js").then((m) => ({ default: m.ModerationTab }))
 );
@@ -66,6 +70,7 @@ type TabKey =
   | "overview"
   | "inbox"
   | "phase2"
+  | "phase3"
   | "moderation"
   | "staffops"
   | "assets"
@@ -314,7 +319,8 @@ function AdminStudioApp() {
   const navItems: Array<{ key: TabKey; label: string; desc: string; icon: typeof LayoutGrid }> = [
     { key: "overview", label: "Overview & Modules", desc: "Identity, toggles & routing", icon: LayoutGrid },
     { key: "inbox", label: "Admin Inbox & Tools", desc: "Drafts, broadcast & health", icon: Inbox },
-    { key: "phase2", label: "Member Suite (F2–F3)", desc: "Public site, voice, level & music", icon: SlidersHorizontal },
+    { key: "phase2", label: "Member Suite (F2)", desc: "Public site, tickets & profiles", icon: SlidersHorizontal },
+    { key: "phase3", label: "Voice, Level & Music (F3)", desc: "TempVoice, Role Shop & Radio", icon: Radio },
     { key: "moderation", label: "Moderation & Pasal", desc: "Buku pasal, poin & Two-Key", icon: Scale },
     { key: "staffops", label: "Staff, Oprec & Humas", desc: "KPI, oprec, partner & invites", icon: Users },
     { key: "assets", label: "Assets & Emojis", desc: "PNG, GIF, icons & fonts", icon: ImageIcon },
@@ -659,6 +665,16 @@ function AdminStudioApp() {
               config={config}
               channels={discordMeta.channels}
               onChange={handleConfigChange}
+            />
+          )}
+
+          {config && tab === "phase3" && (
+            <Phase3StudioTab
+              guildId={activeGuildId}
+              config={config}
+              discordMeta={discordMeta}
+              onChange={handleConfigChange}
+              onNotify={notify}
             />
           )}
 

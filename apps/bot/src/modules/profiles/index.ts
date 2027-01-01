@@ -24,6 +24,13 @@ import {
 import { getPublicSlugUrl, getReadOnlyNotice, parseDurationMs, safeSendMemberDM } from "../../core/phase2-helpers.js";
 
 let capsuleInterval: NodeJS.Timeout | null = null;
+const birthdaySentToday = new Set<string>();
+
+function getWibTodayParts(): { ymd: string; md: string } {
+  const wib = new Date(Date.now() + 7 * 3600_000);
+  const ymd = wib.toISOString().slice(0, 10);
+  return { ymd, md: ymd.slice(5, 10) };
+}
 
 export const profilesModule: MerraModule = {
   id: "profiles",
@@ -33,11 +40,11 @@ export const profilesModule: MerraModule = {
     if (capsuleInterval) clearInterval(capsuleInterval);
     capsuleInterval = setInterval(async () => {
       try {
+        // 1. Time Capsule Auto-Delivery
         const due = ctx.db.p2.listDueCapsules(new Date().toISOString());
         for (const cap of due) {
           const guild = ctx.client.guilds.cache.get(cap.guildId);
           if (!guild) continue;
-          const cfg = ctx.db.getGuildConfig(cap.guildId, guild.name);
           const user = await ctx.client.users.fetch(cap.userId).catch(() => null);
           if (user) {
             const png = await renderTimeCapsuleCardPng({
@@ -62,10 +69,74 @@ export const profilesModule: MerraModule = {
           }
           ctx.db.p2.markCapsuleDelivered(cap.id);
         }
+
+        // 2. Automated Daily Birthday Wishes (WIB) + Admin Inbox Auto-Draft
+        const { ymd, md } = getWibTodayParts();
+        for (const guild of ctx.client.guilds.cache.values()) {
+          const cfg = ctx.db.getGuildConfig(guild.id, guild.name);
+          const birthdays = ctx.db.p2.listUpcomingBirthdays(guild.id).filter((p) => p.birthdayMd === md);
+          for (const prof of birthdays) {
+            const dedupKey = `${guild.id}:${prof.userId}:${ymd}`;
+            if (birthdaySentToday.has(dedupKey)) continue;
+            birthdaySentToday.add(dedupKey);
+
+            const prefs = ctx.db.p2.getMemberPrefs(guild.id, prof.userId);
+            if (prefs.birthdayPrivacy === "off") continue;
+
+            const png = await renderGreetingCardPng({
+              title: "Selamat Ulang Tahun!",
+              senderName: cfg.brand.serverName || guild.name,
+              recipientName: prof.displayName || prof.username,
+              message: `Selamat ulang tahun ${prof.displayName || prof.username}! Semoga sehat selalu, penuh kebahagiaan, dan makin bersinar bersama keluarga ${cfg.brand.serverName || guild.name}!`,
+              sticker: "🎂",
+              serverName: cfg.brand.serverName || guild.name,
+              accentColor: cfg.brand.primaryColor,
+            }).catch(() => null);
+
+            await safeSendMemberDM({
+              ctx,
+              guildId: guild.id,
+              userId: prof.userId,
+              prefKey: "dmBirthday",
+              title: `🎂 Selamat Ulang Tahun dari ${cfg.brand.serverName || guild.name}!`,
+              content: `🎂 Selamat ulang tahun **${prof.displayName || prof.username}**! Semoga harimu penuh kebahagiaan!`,
+              payload: png
+                ? {
+                    content: `🎂 **Selamat Ulang Tahun, <@${prof.userId}>!**`,
+                    files: [new AttachmentBuilder(png, { name: "birthday-card.png" })],
+                  }
+                : undefined,
+            });
+
+            if (prefs.birthdayPrivacy === "public" && cfg.phase2.profiles.birthdayChannelId) {
+              const ch = guild.channels.cache.get(cfg.phase2.profiles.birthdayChannelId) as TextChannel | undefined;
+              if (ch?.isTextBased()) {
+                await ch
+                  .send({
+                    content: `🎉 **Hari ini <@${prof.userId}> berulang tahun!** Yuk ucapkan selamat di sini! 🎂`,
+                    files: png ? [new AttachmentBuilder(png, { name: "birthday-card.png" })] : [],
+                  })
+                  .catch(() => null);
+              }
+            }
+
+            // Auto-create Admin Inbox Draft so admin can also customize/pin a special announcement
+            ctx.db.p2.createInboxDraft({
+              guildId: guild.id,
+              kind: "birthday",
+              title: `🎂 Ulang Tahun Hari Ini: ${prof.displayName || prof.username}`,
+              summary: `Member ${prof.username} berulang tahun hari ini (${ymd}). Ucapan otomatis sudah dikirim sesuai privasi (${prefs.birthdayPrivacy}).`,
+              payload: { userId: prof.userId, username: prof.username, date: ymd },
+            });
+          }
+        }
       } catch (err) {
-        ctx.logger.error("Time capsule scheduler error:", err);
+        ctx.logger.error("Profiles scheduler error:", err);
       }
     }, 60_000);
+  },
+  onShutdown() {
+    if (capsuleInterval) clearInterval(capsuleInterval);
   },
   commands: [
     // /intro — Kartu Kenalan Member (custom fields from Admin)

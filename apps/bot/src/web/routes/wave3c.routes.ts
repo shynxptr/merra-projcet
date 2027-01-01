@@ -8,6 +8,7 @@ import {
   skipTrackInSession,
 } from "../../modules/music/index.js";
 import { renderNowPlayingCardPng } from "../../core/phase3-canvas.js";
+import { findSongLyrics } from "../../modules/music/lyrics.js";
 
 export function registerWave3CMemberRoutes(
   memberApi: Hono<{ Variables: { user: SessionUser } }>,
@@ -130,6 +131,19 @@ export function registerWave3CMemberRoutes(
     } else if (action === "skip") {
       if (engine) await engine.skip(guildId);
       else skipTrackInSession(guildId);
+    } else if (action === "previous") {
+      if (engine) await engine.previous(guildId);
+    } else if (action === "shuffle") {
+      if (engine) await engine.shuffle(guildId);
+    } else if (action === "autoplay") {
+      if (engine) engine.toggleAutoplay(guildId);
+      else session.autoplay = !session.autoplay;
+    } else if (action === "clear") {
+      if (engine) engine.clearQueue(guildId);
+      else session.queue = [];
+    } else if (action === "sleep") {
+      const minutes = Math.max(0, Math.min(720, Number(body.minutes) || 0));
+      if (engine) engine.setSleepTimer(guildId, minutes);
     } else if (action === "stop") {
       if (engine) await engine.stop(guildId);
       else {
@@ -152,6 +166,16 @@ export function registerWave3CMemberRoutes(
     }
 
     return c.json({ ok: true, session });
+  });
+
+  memberApi.get("/:guildId/music/lyrics", async (c) => {
+    const guildId = c.req.param("guildId");
+    const s = getOrCreateMusicSession(guildId);
+    const q = c.req.query("q")?.trim() || s.current?.title || "";
+    if (!q) return c.json({ error: "Tidak ada lagu aktif." }, 404);
+    const found = await findSongLyrics(q, c.req.query("q") ? "" : s.current?.author);
+    if (!found) return c.json({ error: "Lirik tidak ditemukan di LRCLIB." }, 404);
+    return c.json({ ok: true, lyrics: found });
   });
 
   memberApi.get("/:guildId/music/nowplaying.png", async (c) => {

@@ -129,6 +129,7 @@ function buildProgressBar(current: number, target: number): string {
 }
 
 let presenceTicker: ReturnType<typeof setInterval> | null = null;
+const ghostAlertSent = new Set<string>();
 
 export const stafftrackModule: MerraModule = {
   id: "stafftrack",
@@ -262,12 +263,55 @@ export const stafftrackModule: MerraModule = {
 
           // Auto-expire finished LOAs
           const activeLoas = ctx.db.p4ops.listLoas(guild.id, true);
+          const loaUserSet = new Set<string>();
           for (const loa of activeLoas) {
             if (loa.endDate < today) {
               ctx.db.p4ops.updateLoaStatus(guild.id, loa.id, "completed");
               if (stCfg.loaRoleId) {
                 const m = await guild.members.fetch(loa.userId).catch(() => null);
                 if (m) await m.roles.remove(stCfg.loaRoleId).catch(() => {});
+              }
+            } else {
+              loaUserSet.add(loa.userId);
+            }
+          }
+
+          // Auto Ghosting Push Alert (at most 1x per staff per WIB day)
+          if (stCfg.ghostingAlertDays > 0 && stCfg.logChannelId) {
+            const ghostCutoff = Date.now() - stCfg.ghostingAlertDays * 86_400_000;
+            const profiles = ctx.db.p4ops.listStaffProfiles(guild.id);
+            const ghostingList = profiles.filter((p) => {
+              if (loaUserSet.has(p.userId)) return false;
+              const lastTs = p.lastActiveAt ? Date.parse(p.lastActiveAt) : 0;
+              if (!lastTs || lastTs >= ghostCutoff) return false;
+              const alertKey = `${guild.id}:${p.userId}:${today}`;
+              if (ghostAlertSent.has(alertKey)) return false;
+              const kpi = ctx.db.p4ops.getStaffKpiSummary(guild.id, p.userId, 1);
+              return !kpi.todayPresent;
+            });
+            if (ghostingList.length > 0) {
+              const logCh = await guild.channels.fetch(stCfg.logChannelId).catch(() => null);
+              if (logCh && logCh.isTextBased() && "send" in logCh) {
+                for (const gStaff of ghostingList) {
+                  ghostAlertSent.add(`${guild.id}:${gStaff.userId}:${today}`);
+                }
+                const lines = ghostingList
+                  .slice(0, 10)
+                  .map(
+                    (gStaff) =>
+                      `• <@${gStaff.userId}> (**${gStaff.username}** · ${gStaff.division}) — terakhir aktif \`${gStaff.lastActiveAt?.slice(0, 10) || "—"}\``
+                  )
+                  .join("\n");
+                await (logCh as TextBasedChannel & { send: Function })
+                  .send(
+                    buildV2Card({
+                      accentColor: 0xef4444,
+                      eyebrow: `${cfg.brand.serverName} · Ghosting Alert`,
+                      title: `👻 Deteksi Staff Tidak Aktif (> ${stCfg.ghostingAlertDays} Hari)`,
+                      description: `${lines}\n\nStaff di atas tidak sedang LOA/Cuti. Mohon dicek kondisinya atau hubungi via DM.`,
+                    })
+                  )
+                  .catch(() => {});
               }
             }
           }

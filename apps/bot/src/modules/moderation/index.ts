@@ -316,6 +316,21 @@ export async function createAndExecuteModCase(params: {
     unbanAt,
   });
 
+  // Auto-link Staff KPI: increment modCases for the handling moderator
+  try {
+    if (moderatorId) {
+      db.p4ops.upsertStaffProfile({
+        guildId,
+        userId: moderatorId,
+        username: moderatorName,
+        lastActiveAt: new Date().toISOString(),
+      });
+      db.p4ops.bumpStaffDaily(guildId, moderatorId, { present: true, modCases: 1 });
+    }
+  } catch {
+    // non-fatal KPI link
+  }
+
   if (needsTwoKey) {
     if (guild) {
       const logId = await postModCaseLog({ guild, cfg, record, pending: true });
