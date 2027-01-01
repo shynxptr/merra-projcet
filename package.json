@@ -16,7 +16,8 @@
     "build": "npm run build:shared && npm run build:web && npm run build:bot",
     "start": "npm --workspace @merra/bot run start",
     "test": "npm --workspace @merra/bot run test",
-    "typecheck": "npm --workspace @merra/shared run typecheck && npm --workspace @merra/bot run typecheck && npm --workspace @merra/web run typecheck"
+    "typecheck": "npm --workspace @merra/shared run typecheck && npm --workspace @merra/bot run typecheck && npm --workspace @merra/web run typecheck",
+    "install:ytdlp": "node scripts/install-ytdlp.mjs"
   },
   "engines": {
     "node": ">=22.0.0"
